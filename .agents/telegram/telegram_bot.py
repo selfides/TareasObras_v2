@@ -28,7 +28,9 @@ from hook_handler import (
     ENV_KEYS,
     check_ls_reachable,
     discover_ls_env,
+    fetch_cli_models,
     fetch_quota_snapshot,
+    fetch_quota_snapshot_via_cli,
     load_config,
     load_state,
     save_config_value,
@@ -48,41 +50,50 @@ AGY_BIN = (
 AGENTAPI_BIN = "/root/.gemini/antigravity/bin/agentapi"
 CONV_TAG_RE = re.compile(r"\[Conv:\s*([A-Za-z0-9_-]+)\]")
 
-DEFAULT_MODEL_ID = "gemini-pro-orchestrator-g1-pro"
+DEFAULT_MODEL_ID = "gemini-pro-orchestrator-argon"
 
-# List of all available models in Antigravity: (key_number, alias, model_id, display_label, is_recommended)
+LEGACY_MODEL_MAP: dict[str, str] = {
+    "gemini-pro-orchestrator-g1-pro": "gemini-pro-orchestrator-argon",
+}
+
+# Base catalog of Antigravity models: (key_number, alias, model_id, display_label, is_recommended)
 MODEL_CATALOG: list[tuple[str, str, str, str, bool]] = [
     # Orchestrator
-    ("1", "orchestrator", "gemini-pro-orchestrator-g1-pro", "Orchestrator (Argon)", True),
-    ("2", "orchestrator-neon", "gemini-pro-orchestrator-neon", "Orchestrator (Neon)", False),
+    ("1", "orchestrator", "gemini-pro-orchestrator-argon", "Orchestrator (Argon)", True),
+    ("2", "orchestrator-carbon", "gemini-pro-orchestrator", "Orchestrator (Carbon)", False),
+    ("3", "orchestrator-neon", "gemini-pro-orchestrator-neon", "Orchestrator (Neon)", False),
+    # Gemini 4 Carbon
+    ("4", "carbon-high", "gemini-4-carbon-high", "Gemini 4 Carbon (High)", False),
+    ("5", "carbon", "gemini-4-carbon-medium", "Gemini 4 Carbon (Medium)", False),
+    ("6", "carbon-low", "gemini-4-carbon-low", "Gemini 4 Carbon (Low)", False),
     # Gemini 4 Neon
-    ("3", "neon-xhigh", "gemini-4-neon-xhigh", "Gemini 4 Neon (XHigh)", False),
-    ("4", "neon", "gemini-4-neon-high", "Gemini 4 Neon (High)", False),
-    ("5", "neon-medium", "gemini-4-neon-medium", "Gemini 4 Neon (Medium)", False),
-    ("6", "neon-low", "gemini-4-neon-low", "Gemini 4 Neon (Low)", False),
-    # Gemini 4 Argon
-    ("7", "argon-high", "gemini-4-argon-high", "Gemini 4 Argon (High)", False),
-    ("8", "argon", "gemini-4-argon-medium", "Gemini 4 Argon (Medium)", False),
-    ("9", "argon-low", "gemini-4-argon-low", "Gemini 4 Argon (Low)", False),
+    ("7", "neon-xhigh", "gemini-4-neon-xhigh", "Gemini 4 Neon (XHigh)", False),
+    ("8", "neon", "gemini-4-neon-high", "Gemini 4 Neon (High)", False),
+    ("9", "neon-medium", "gemini-4-neon-medium", "Gemini 4 Neon (Medium)", False),
+    ("10", "neon-low", "gemini-4-neon-low", "Gemini 4 Neon (Low)", False),
     # Gemini 4 Hydrogen
-    ("10", "hydrogen-xhigh", "gemini-4-hydrogen-xhigh", "Gemini 4 Hydrogen (XHigh)", False),
-    ("11", "hydrogen", "gemini-4-hydrogen-high", "Gemini 4 Hydrogen (High)", False),
-    ("12", "hydrogen-medium", "gemini-4-hydrogen-medium", "Gemini 4 Hydrogen (Medium)", False),
-    ("13", "hydrogen-low", "gemini-4-hydrogen-low", "Gemini 4 Hydrogen (Low)", False),
-    # Gemini 3.8 Flash
-    ("14", "flash-high", "gemini-3.8-flash-high", "Gemini 3.8 Flash (High)", False),
-    ("15", "flash", "gemini-3.8-flash-medium", "Gemini 3.8 Flash (Medium)", False),
-    ("16", "flash-low", "gemini-3.8-flash-low", "Gemini 3.8 Flash (Low)", False),
+    ("11", "hydrogen-xhigh", "gemini-4-hydrogen-xhigh", "Gemini 4 Hydrogen (XHigh)", False),
+    ("12", "hydrogen", "gemini-4-hydrogen-high", "Gemini 4 Hydrogen (High)", False),
+    ("13", "hydrogen-medium", "gemini-4-hydrogen-medium", "Gemini 4 Hydrogen (Medium)", False),
+    ("14", "hydrogen-low", "gemini-4-hydrogen-low", "Gemini 4 Hydrogen (Low)", False),
+    # Gemini 4 Argon (Leaving Soon)
+    ("15", "argon-high", "gemini-4-argon-high", "Gemini 4 Argon (High)", False),
+    ("16", "argon", "gemini-4-argon-medium", "Gemini 4 Argon (Medium)", False),
+    ("17", "argon-low", "gemini-4-argon-low", "Gemini 4 Argon (Low)", False),
+    # Gemini 3.8 Flash (Leaving Soon)
+    ("18", "flash-high", "gemini-3.8-flash-high", "Gemini 3.8 Flash (High)", False),
+    ("19", "flash", "gemini-3.8-flash-medium", "Gemini 3.8 Flash (Medium)", False),
+    ("20", "flash-low", "gemini-3.8-flash-low", "Gemini 3.8 Flash (Low)", False),
     # Claude Opus 5.5
-    ("17", "opus", "claude-opus-5-5-high", "Claude Opus 5.5 (High)", False),
-    ("18", "opus-medium", "claude-opus-5-5-medium", "Claude Opus 5.5 (Medium)", False),
-    ("19", "opus-low", "claude-opus-5-5-low", "Claude Opus 5.5 (Low)", False),
+    ("21", "opus", "claude-opus-5-5-high", "Claude Opus 5.5 (High)", False),
+    ("22", "opus-medium", "claude-opus-5-5-medium", "Claude Opus 5.5 (Medium)", False),
+    ("23", "opus-low", "claude-opus-5-5-low", "Claude Opus 5.5 (Low)", False),
     # Claude Sonnet 5.5
-    ("20", "sonnet", "claude-sonnet-5-5-high", "Claude Sonnet 5.5 (High)", False),
-    ("21", "sonnet-medium", "claude-sonnet-5-5-medium", "Claude Sonnet 5.5 (Medium)", False),
-    ("22", "sonnet-low", "claude-sonnet-5-5-low", "Claude Sonnet 5.5 (Low)", False),
+    ("24", "sonnet", "claude-sonnet-5-5-high", "Claude Sonnet 5.5 (High)", False),
+    ("25", "sonnet-medium", "claude-sonnet-5-5-medium", "Claude Sonnet 5.5 (Medium)", False),
+    ("26", "sonnet-low", "claude-sonnet-5-5-low", "Claude Sonnet 5.5 (Low)", False),
     # Open Source
-    ("23", "gpt-oss", "gpt-oss-120b-medium", "GPT-OSS 120B (Medium)", False),
+    ("27", "gpt-oss", "gpt-oss-120b-medium", "GPT-OSS 120B (Medium)", False),
 ]
 
 AVAILABLE_MODELS: dict[str, tuple[str, str]] = {}
@@ -93,7 +104,11 @@ for num, alias, mid, label, is_rec in MODEL_CATALOG:
     AVAILABLE_MODELS[alias] = (mid, label)
     AVAILABLE_MODELS[mid] = (mid, label)
     # Extra aliases for variants
-    if alias == "neon":
+    if alias == "orchestrator":
+        AVAILABLE_MODELS["orchestrator-argon"] = (mid, label)
+    elif alias == "carbon":
+        AVAILABLE_MODELS["carbon-medium"] = (mid, label)
+    elif alias == "neon":
         AVAILABLE_MODELS["neon-high"] = (mid, label)
     elif alias == "argon":
         AVAILABLE_MODELS["argon-medium"] = (mid, label)
@@ -109,17 +124,77 @@ for num, alias, mid, label, is_rec in MODEL_CATALOG:
         AVAILABLE_MODELS["gpt-oss-120b"] = (mid, label)
         AVAILABLE_MODELS["oss"] = (mid, label)
 
+_CLI_MODELS_CACHE: tuple[float, list[tuple[str, str]]] = (0.0, [])
+
+
+def _get_live_cli_models(force_refresh: bool = False) -> list[tuple[str, str]]:
+    global _CLI_MODELS_CACHE
+    now = time.monotonic()
+    cached_ts, cached_list = _CLI_MODELS_CACHE
+    if not force_refresh and cached_list and (now - cached_ts) < 300.0:
+        return cached_list
+    live = fetch_cli_models()
+    if live:
+        _CLI_MODELS_CACHE = (now, live)
+        return live
+    return cached_list
+
+
+def _get_dynamic_model_lookup(force_refresh: bool = False) -> tuple[dict[str, tuple[str, str]], list[tuple[str, str, str, str, bool]], bool]:
+    """Combine MODEL_CATALOG with any extra live models discovered from `agy models`."""
+    live = _get_live_cli_models(force_refresh=force_refresh)
+    if not live:
+        return dict(AVAILABLE_MODELS), list(MODEL_CATALOG), False
+
+    live_map = dict(live)
+    known_ids = {mid for _, _, mid, _, _ in MODEL_CATALOG}
+    lookup: dict[str, tuple[str, str]] = {}
+    for key, (mid, label) in AVAILABLE_MODELS.items():
+        if not key.isdigit() and mid in live_map:
+            lookup[key] = (mid, label)
+
+    catalog: list[tuple[str, str, str, str, bool]] = []
+    next_num = 1
+    for _, alias, mid, label, is_rec in MODEL_CATALOG:
+        if mid not in live_map:
+            continue
+        num_str = str(next_num)
+        next_num += 1
+        live_label = live_map[mid] or label
+        rec_text = " — Recomendado (elige subagentes automáticamente)" if is_rec else ""
+        lookup[num_str] = (mid, f"{live_label}{rec_text}")
+        lookup[alias] = (mid, live_label)
+        lookup[mid] = (mid, live_label)
+        catalog.append((num_str, alias, mid, live_label, is_rec))
+
+    for mid, live_label in live:
+        if mid in known_ids:
+            continue
+        num_str = str(next_num)
+        next_num += 1
+        lookup[num_str] = (mid, live_label)
+        lookup[mid.lower()] = (mid, live_label)
+        lookup[mid] = (mid, live_label)
+        catalog.append((num_str, mid, mid, live_label, False))
+
+    return lookup, catalog, True
+
 
 def _get_configured_model() -> str:
     cfg = load_config()
-    return cfg.get("DEFAULT_MODEL", "").strip() or DEFAULT_MODEL_ID
+    raw = cfg.get("DEFAULT_MODEL", "").strip() or DEFAULT_MODEL_ID
+    return LEGACY_MODEL_MAP.get(raw, raw)
 
 
 def _get_model_display_name(model_id: str) -> str:
+    normalized = LEGACY_MODEL_MAP.get(model_id, model_id)
     for _, (mid, label) in AVAILABLE_MODELS.items():
-        if mid == model_id:
+        if mid == normalized:
             return label.split(" — ")[0]
-    return model_id
+    for mid, label in _CLI_MODELS_CACHE[1]:
+        if mid == normalized:
+            return label
+    return normalized
 
 TASKS_LOCK = threading.Lock()
 RUNNING_TASKS: dict[int, dict[str, Any]] = {}
@@ -683,6 +758,7 @@ def _help_text() -> str:
         "• /status — Estado actual, modelo, sesión activa, IDE LS y git status\n"
         "• /cuota — Ver % de cuota restante por modelo (alias: /quota)\n"
         "• /model [nombre|número] — Ver o cambiar el modelo / orquestador (alias: /models)\n"
+        "• /sync — Sincronizar modelos y cuotas directamente con Google API (alias: /refresh)\n"
         "• /list (o /conv) — Últimas 10 conversaciones\n"
         "• /use <id> — Seleccionar conversación activa por ID o prefijo\n"
         "• /new <instrucción> — Iniciar nueva tarea autónoma en /opt/tareas-obras\n"
@@ -739,6 +815,14 @@ def _get_quota_snapshot() -> tuple[dict[str, Any] | None, bool]:
             update_state(_mutate)
             return snap, True
 
+    cli_snap = fetch_quota_snapshot_via_cli(allow_agy_refresh=True)
+    if cli_snap:
+        def _mutate_cli(st: dict[str, Any]) -> None:
+            st["quotaSnapshot"] = cli_snap
+
+        update_state(_mutate_cli)
+        return cli_snap, True
+
     state = load_state()
     cached = state.get("quotaSnapshot")
     if isinstance(cached, dict) and cached.get("models"):
@@ -755,7 +839,9 @@ def _match_active_model(entry: dict[str, Any], active_model_id: str) -> bool:
         return True
     if display_low and label == display_low:
         return True
-    if display_low and (display_low in label or label in display_low):
+    if display_low and display_low != active_low and len(display_low) > 6 and (
+        display_low in label or label in display_low
+    ):
         return True
     return False
 
@@ -792,6 +878,43 @@ def _format_quota_entry(entry: dict[str, Any], is_active: bool) -> str:
     return line
 
 
+def _summarize_quota_group_labels(entries: list[dict[str, Any]]) -> str:
+    """Summarize a group of models sharing the same quota pool cleanly for mobile."""
+    if len(entries) == 1:
+        e = entries[0]
+        return str(e.get("label") or e.get("modelId") or "(sin nombre)")
+
+    families: list[str] = []
+    seen_fam: set[str] = set()
+    for e in entries:
+        lbl = str(e.get("label") or e.get("modelId") or "").strip()
+        fam = re.sub(r"\s*\([^)]*\)\s*$", "", lbl).strip() or lbl
+        if fam not in seen_fam:
+            seen_fam.add(fam)
+            families.append(fam)
+    return " · ".join(families)
+
+
+def _format_quota_pool_block(
+    label: str,
+    pct: float,
+    reset_time: str,
+    is_active: bool = False,
+) -> str:
+    if pct >= 50.0:
+        icon = "🟢"
+    elif pct >= 20.0:
+        icon = "🟡"
+    else:
+        icon = "🔴"
+    star = " ⭐" if is_active else ""
+    bar = _progress_bar(pct)
+    line = f"{icon} {label}{star}: {pct:g}%\n   {bar}"
+    if reset_time:
+        line += f"\n   ⏳ Reinicio: {_format_reset_time(reset_time)}"
+    return line
+
+
 def _handle_quota(
     token: str,
     chat_id: str,
@@ -804,17 +927,18 @@ def _handle_quota(
             chat_id,
             (
                 "⚠️ No hay datos de cuota disponibles todavía.\n"
-                "El Language Server del IDE no está accesible y no existe caché guardada."
+                "Ni el Language Server del IDE ni la API de Google devolvieron datos."
             ),
             reply_to_message_id=reply_to_message_id,
         )
         return
 
-    status_tag = (
-        "🟢 En tiempo real"
-        if is_live
-        else f"🕒 Caché ({snap.get('updatedAt') or '?'})"
-    )
+    src = str(snap.get("source") or "").strip()
+    if is_live:
+        src_label = "Google API / CLI" if src == "cli-api" else "IDE LS"
+        status_tag = f"🟢 En tiempo real ({src_label})"
+    else:
+        status_tag = f"🕒 Caché ({snap.get('updatedAt') or '?'})"
     lines = [
         "📊 Cuota de uso de modelos (Antigravity)",
         status_tag,
@@ -837,71 +961,192 @@ def _handle_quota(
     if active_entries:
         for entry in active_entries:
             lines.append(_format_quota_entry(entry, is_active=True))
+
+    # Group non-active models sharing the exact same (remainingPct, resetTime) pool
+    # so mobile output stays concise while automatically separating any distinct pool.
+    grouped: dict[tuple[float, str, bool], list[dict[str, Any]]] = {}
     for entry in other_entries:
-        lines.append(_format_quota_entry(entry, is_active=False))
+        pct = round(float(entry.get("remainingPct", 0.0)), 1)
+        rst = str(entry.get("resetTime") or "").strip()
+        dis = bool(entry.get("disabled", False))
+        grouped.setdefault((pct, rst, dis), []).append(entry)
+
+    if grouped:
+        lines.append("")
+        lines.append("📦 Pools disponibles:")
+        for (pct, rst, _dis), group_entries in grouped.items():
+            summary_label = _summarize_quota_group_labels(group_entries)
+            lines.append(_format_quota_pool_block(summary_label, pct, rst, is_active=False))
+
+    ok = send_telegram_message(
+        token,
+        chat_id,
+        "\n".join(lines),
+        reply_to_message_id=reply_to_message_id,
+    )
+    if not ok:
+        _log("Warning: failed to send /cuota response to Telegram")
+
+
+def _format_model_catalog_message(
+    current: str,
+    catalog: list[tuple[str, str, str, str, bool]],
+    is_live: bool,
+) -> str:
+    lines = [
+        f"🧠 Modelo actual: {_get_model_display_name(current)}",
+        f"ID técnico: {current}",
+        "🔄 Catálogo sincronizado en tiempo real (`agy models`)\n"
+        if is_live
+        else "📋 Catálogo local (fallback)\n",
+        "Modelos disponibles (usa /model <número o alias>):",
+    ]
+
+    groups: list[tuple[str, list[tuple[str, str, str, str, bool]]]] = [
+        ("⭐ Orquestador:", []),
+        ("🆕 Familia Carbon (Gemini 4):", []),
+        ("✨ Familia Neon (Gemini 4):", []),
+        ("⚡ Familia Hydrogen (Gemini 4):", []),
+        ("⏳ Familia Argon (Gemini 4 - Leaving Soon):", []),
+        ("🚀 Familia Flash (Gemini 3.8 - Leaving Soon):", []),
+        ("👑 Familia Claude 5.5:", []),
+        ("🌐 Open Source:", []),
+        ("🆕 Otros modelos disponibles:", []),
+    ]
+    for item in catalog:
+        _, _, mid, _, _ = item
+        low = mid.lower()
+        if "orchestrator" in low:
+            groups[0][1].append(item)
+        elif "carbon" in low:
+            groups[1][1].append(item)
+        elif "neon" in low:
+            groups[2][1].append(item)
+        elif "hydrogen" in low:
+            groups[3][1].append(item)
+        elif "argon" in low:
+            groups[4][1].append(item)
+        elif "flash" in low:
+            groups[5][1].append(item)
+        elif "claude" in low:
+            groups[6][1].append(item)
+        elif "gpt-oss" in low:
+            groups[7][1].append(item)
+        else:
+            groups[8][1].append(item)
+
+    for title, items in groups:
+        if not items:
+            continue
+        lines.append(f"\n{title}")
+        for num, alias, mid, label, is_rec in items:
+            star = " 🌟" if is_rec else ""
+            active_mark = " ✅" if mid == current else ""
+            lines.append(f"{num:>2}. {alias} — {label}{star}{active_mark}")
+
+    lines.append("\n💡 Ejemplo: /model 5 o /model carbon")
+    return "\n".join(lines)
+
+
+def _resolve_model_choice(
+    arg: str,
+    lookup: dict[str, tuple[str, str]],
+    catalog: list[tuple[str, str, str, str, bool]],
+) -> tuple[str, str] | None:
+    raw = arg.strip()
+    low = raw.lower()
+    normalized = LEGACY_MODEL_MAP.get(low, low)
+    if normalized in lookup:
+        return lookup[normalized]
+
+    # Normalize human-friendly names like "gemini carbon", "gemini 4 carbon high", "orchestrator carbon"
+    slug = re.sub(r"[\s_()]+", "-", low).strip("-")
+    slug = re.sub(r"^gemini-(?:4|3\.8)-", "", slug)
+    slug = slug.replace("gemini-carbon", "carbon").replace("gemini-neon", "neon")
+    slug = slug.replace("gemini-hydrogen", "hydrogen").replace("gemini-argon", "argon")
+    slug = slug.replace("claude-opus-5-5", "opus").replace("claude-sonnet-5-5", "sonnet")
+    slug = slug.replace("claude-opus", "opus").replace("claude-sonnet", "sonnet")
+    if slug in lookup:
+        return lookup[slug]
+
+    for _, _, mid, label, _ in catalog:
+        if low == label.lower() or low == mid.lower():
+            return mid, label
+    return None
+
+
+def _handle_model(token: str, chat_id: str, arg: str) -> None:
+    current = _get_configured_model()
+    choice = arg.strip()
+    lookup, catalog, is_live = _get_dynamic_model_lookup(force_refresh=not choice)
+    if not choice:
+        ok = send_telegram_message(
+            token,
+            chat_id,
+            _format_model_catalog_message(current, catalog, is_live),
+        )
+        if not ok:
+            _log("Warning: failed to send /model catalog to Telegram")
+        return
+
+    resolved = _resolve_model_choice(choice, lookup, catalog)
+    if resolved is None:
+        send_telegram_message(
+            token,
+            chat_id,
+            (
+                f"❌ Modelo no reconocido: '{choice}'.\n"
+                "Usa /model sin argumentos para ver la lista numerada (ej: /model 5 o /model carbon)."
+            ),
+        )
+        return
+
+    model_id, label = resolved
+    save_config_value("DEFAULT_MODEL", model_id)
+    send_telegram_message(
+        token,
+        chat_id,
+        f"✅ Modelo cambiado a:\n🧠 {label}\n({model_id})",
+    )
+
+
+def _handle_sync(
+    token: str,
+    chat_id: str,
+    reply_to_message_id: int | None = None,
+) -> None:
+    global _CLI_MODELS_CACHE
+    _CLI_MODELS_CACHE = (0.0, [])
+    _, catalog, models_live = _get_dynamic_model_lookup(force_refresh=True)
+    snap, snap_live = _get_quota_snapshot()
+
+    lines = ["🔄 Sincronización directa con Google API / Antigravity CLI"]
+    if models_live:
+        carbon_models = [lbl for _, _, mid, lbl, _ in catalog if "carbon" in mid.lower()]
+        lines.append(f"✅ Modelos activos: {len(catalog)}")
+        if carbon_models:
+            lines.append("🆕 Carbon: " + ", ".join(carbon_models))
+    else:
+        lines.append("⚠️ No se pudo refrescar la lista desde `agy models` (usando catálogo local).")
+
+    if snap and snap_live:
+        tier = str(snap.get("userTier") or "").strip()
+        if tier:
+            lines.append(f"🏷 Plan: {tier}")
+        active_q = _find_active_model_quota(snap, _get_configured_model())
+        if active_q:
+            lines.append(
+                f"🔋 Cuota modelo activo: {float(active_q.get('remainingPct', 0.0)):g}%"
+            )
+        lines.append("✅ Cuotas actualizadas en state.json. Usa /model y /cuota para verlas.")
+    else:
+        lines.append("⚠️ No se pudo obtener cuota en vivo desde la API de Google.")
 
     send_telegram_message(
         token,
         chat_id,
         "\n".join(lines),
         reply_to_message_id=reply_to_message_id,
-    )
-
-
-def _handle_model(token: str, chat_id: str, arg: str) -> None:
-    current = _get_configured_model()
-    choice = arg.strip().lower()
-    if not choice:
-        lines = [
-            f"🧠 Modelo actual: {_get_model_display_name(current)}",
-            f"ID técnico: {current}\n",
-            "Modelos disponibles (usa /model <número o alias>):",
-            "⭐ Orquestador:",
-            " 1. orchestrator — Orchestrator (Argon) 🌟",
-            " 2. orchestrator-neon — Orchestrator (Neon)",
-            "\n✨ Familia Neon (Gemini 4):",
-            " 3. neon-xhigh — Gemini 4 Neon (XHigh)",
-            " 4. neon — Gemini 4 Neon (High)",
-            " 5. neon-medium — Gemini 4 Neon (Medium)",
-            " 6. neon-low — Gemini 4 Neon (Low)",
-            "\n💎 Familia Argon (Gemini 4):",
-            " 7. argon-high — Gemini 4 Argon (High)",
-            " 8. argon — Gemini 4 Argon (Medium)",
-            " 9. argon-low — Gemini 4 Argon (Low)",
-            "\n⚡ Familia Hydrogen (Gemini 4):",
-            "10. hydrogen-xhigh — Gemini 4 Hydrogen (XHigh)",
-            "11. hydrogen — Gemini 4 Hydrogen (High)",
-            "12. hydrogen-medium — Gemini 4 Hydrogen (Medium)",
-            "13. hydrogen-low — Gemini 4 Hydrogen (Low)",
-            "\n🚀 Familia Flash (Gemini 3.8):",
-            "14. flash-high — Gemini 3.8 Flash (High)",
-            "15. flash — Gemini 3.8 Flash (Medium)",
-            "16. flash-low — Gemini 3.8 Flash (Low)",
-            "\n👑 Familia Claude 5.5:",
-            "17. opus — Claude Opus 5.5 (High)",
-            "18. opus-medium — Claude Opus 5.5 (Medium)",
-            "19. opus-low — Claude Opus 5.5 (Low)",
-            "20. sonnet — Claude Sonnet 5.5 (High)",
-            "21. sonnet-medium — Claude Sonnet 5.5 (Medium)",
-            "22. sonnet-low — Claude Sonnet 5.5 (Low)",
-            "\n🌐 Open Source:",
-            "23. gpt-oss — GPT-OSS 120B (Medium)",
-            "\n💡 Ejemplo: /model 5 o /model neon-medium"
-        ]
-        send_telegram_message(token, chat_id, "\n".join(lines))
-        return
-
-    if choice in AVAILABLE_MODELS:
-        model_id, label = AVAILABLE_MODELS[choice]
-    else:
-        model_id = arg.strip()
-        label = _get_model_display_name(model_id)
-
-    save_config_value("DEFAULT_MODEL", model_id)
-    send_telegram_message(
-        token,
-        chat_id,
-        f"✅ Modelo cambiado a:\n🧠 {label}\n({model_id})",
     )
 
 
@@ -1060,6 +1305,9 @@ def _process_message(message: dict[str, Any]) -> None:
         _log(f"Ignoring message from unauthorized chat_id={chat_id}")
         return
 
+    if cmd_name:
+        _log(f"Command {cmd_name} arg={cmd_arg!r} from chat_id={chat_id}")
+
     if cmd_name in ("/start", "/help"):
         send_telegram_message(token, chat_id, _help_text(), reply_to_message_id=message_id)
         return
@@ -1071,6 +1319,9 @@ def _process_message(message: dict[str, Any]) -> None:
         return
     if cmd_name in ("/model", "/models"):
         _handle_model(token, chat_id, cmd_arg)
+        return
+    if cmd_name in ("/sync", "/refresh"):
+        _handle_sync(token, chat_id, reply_to_message_id=message_id)
         return
     if cmd_name in ("/list", "/conv"):
         _handle_list(token, chat_id)
@@ -1183,6 +1434,7 @@ def _register_commands(token: str) -> None:
         {"command": "cuota", "description": "Ver % de cuota restante por modelo"},
         {"command": "model", "description": "Ver o cambiar el modelo / orquestador"},
         {"command": "models", "description": "Ver o cambiar el modelo / orquestador (alias)"},
+        {"command": "sync", "description": "Sincronizar modelos y cuotas con Google API"},
         {"command": "list", "description": "Listar últimas conversaciones"},
         {"command": "use", "description": "Seleccionar conversación activa"},
         {"command": "new", "description": "Iniciar nueva tarea autónoma"},

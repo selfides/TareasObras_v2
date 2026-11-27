@@ -31,6 +31,10 @@ BOT_LOCK_PATH = BASE_DIR / "bot.lock"
 BRAIN_DIR = Path("/root/.gemini/antigravity/brain")
 CLI_BRAIN_DIR = Path("/root/.gemini/antigravity-cli/brain")
 BRAIN_DIRS = (BRAIN_DIR, CLI_BRAIN_DIR)
+CLI_OAUTH_TOKEN_PATH = Path("/root/.gemini/antigravity-cli/antigravity-oauth-token")
+CCPA_BASE_URL = "https://daily-cloudcode-pa.googleapis.com/v1internal"
+AGY_BIN_CANDIDATES = ("/root/.gemini/bin/agy", "/root/.local/bin/agy")
+ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\r")
 
 ENV_KEYS = (
     "ANTIGRAVITY_LS_ADDRESS",
@@ -720,6 +724,267 @@ def fetch_quota_snapshot(env_map: dict[str, Any]) -> dict[str, Any] | None:
     return {
         "updatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "userTier": user_tier,
+        "source": "ide-ls",
+        "models": models,
+    }
+
+
+def resolve_agy_bin() -> str:
+    for candidate in AGY_BIN_CANDIDATES:
+        if Path(candidate).exists():
+            return candidate
+    return "agy"
+
+
+def fetch_cli_models(timeout: float = 12.0) -> list[tuple[str, str]]:
+    """Query `agy models` to get the live available models (and refresh OAuth if needed)."""
+    agy_bin = resolve_agy_bin()
+    try:
+        proc = subprocess.run(
+            [agy_bin, "models"],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except Exception:
+        return []
+
+    if proc.returncode != 0:
+        return []
+
+    cleaned = ANSI_ESCAPE_RE.sub("\n", proc.stdout or "")
+    models: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for raw_line in cleaned.splitlines():
+        line = raw_line.strip()
+        if not line or "fetching available models" in line.lower():
+            continue
+        match = re.match(r"^([A-Za-z0-9._:-]+)(?:\t+|\s{2,})(.+)$", line)
+        if not match:
+            continue
+        model_id = match.group(1).strip()
+        label = match.group(2).strip()
+        if model_id and model_id not in seen:
+            seen.add(model_id)
+            models.append((model_id, label))
+    return models
+
+
+def _load_cli_oauth_token() -> tuple[str, bool]:
+    """Return (access_token, is_expired_or_missing) from antigravity-oauth-token."""
+    if not CLI_OAUTH_TOKEN_PATH.exists():
+        return "", True
+    try:
+        data = json.loads(CLI_OAUTH_TOKEN_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        return "", True
+
+    token_obj = data.get("token") if isinstance(data.get("token"), dict) else data
+    if not isinstance(token_obj, dict):
+        return "", True
+
+    access = str(token_obj.get("access_token") or "").strip()
+    if not access:
+        return "", True
+
+    expiry_raw = str(token_obj.get("expiry") or "").strip()
+    if expiry_raw:
+        try:
+            iso_norm = expiry_raw[:-1] + "+00:00" if expiry_raw.endswith("Z") else expiry_raw
+            exp_dt = datetime.datetime.fromisoformat(iso_norm)
+            if exp_dt.tzinfo is None:
+                exp_dt = exp_dt.replace(tzinfo=datetime.timezone.utc)
+            if exp_dt <= datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=60):
+                return access, True
+        except Exception:
+            pass
+    return access, False
+
+
+def _ccpa_post(
+    endpoint: str,
+    access_token: str,
+    payload: dict[str, Any] | None = None,
+    timeout: float = 8.0,
+) -> tuple[int, dict[str, Any] | None]:
+    url = f"{CCPA_BASE_URL}:{endpoint}"
+    body = json.dumps(payload or {}).encode("utf-8")
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json",
+        "User-Agent": "antigravity/1.5.16 linux/amd64",
+    }
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            parsed = json.loads(resp.read().decode("utf-8"))
+            return resp.status, parsed if isinstance(parsed, dict) else None
+    except urllib.error.HTTPError as exc:
+        return exc.code, None
+    except Exception:
+        return 0, None
+
+
+def _parse_ccpa_quota_info(entry: dict[str, Any]) -> tuple[float, str, bool]:
+    disabled = bool(entry.get("disabled", False))
+    q = entry.get("quotaInfo") or entry.get("quota_info")
+    if isinstance(q, dict):
+        reset_time = str(q.get("resetTime") or q.get("reset_time") or "").strip()
+        if "remainingFraction" in q or "remaining_fraction" in q:
+            raw_frac = (
+                q.get("remainingFraction")
+                if "remainingFraction" in q
+                else q.get("remaining_fraction")
+            )
+            try:
+                frac = float(raw_frac if raw_frac is not None else 0.0)
+            except (TypeError, ValueError):
+                frac = 0.0
+        elif reset_time or disabled:
+            frac = 0.0
+        else:
+            frac = 1.0
+    else:
+        reset_time = ""
+        frac = 0.0 if disabled else 1.0
+    frac = max(0.0, min(1.0, frac))
+    return frac, reset_time, disabled
+
+
+def fetch_quota_snapshot_via_cli(allow_agy_refresh: bool = True) -> dict[str, Any] | None:
+    """Fetch live quota directly via Antigravity CLI OAuth token + Cloud Code API."""
+    cli_models: list[tuple[str, str]] = []
+    access, is_expired = _load_cli_oauth_token()
+    if (not access or is_expired) and allow_agy_refresh:
+        cli_models = fetch_cli_models()
+        access, _ = _load_cli_oauth_token()
+    if not access:
+        return None
+
+    status, load_resp = _ccpa_post(
+        "loadCodeAssist", access, {"metadata": {"ideType": "ANTIGRAVITY"}}
+    )
+    if status in (401, 403) and allow_agy_refresh:
+        cli_models = fetch_cli_models()
+        access, _ = _load_cli_oauth_token()
+        if not access:
+            return None
+        status, load_resp = _ccpa_post(
+            "loadCodeAssist", access, {"metadata": {"ideType": "ANTIGRAVITY"}}
+        )
+
+    user_tier = ""
+    project_id = "aicode-consumers"
+    if isinstance(load_resp, dict):
+        paid_tier = load_resp.get("paidTier") or load_resp.get("paid_tier")
+        curr_tier = load_resp.get("currentTier") or load_resp.get("current_tier")
+        for tier_obj in (paid_tier, curr_tier):
+            if isinstance(tier_obj, dict):
+                tname = str(tier_obj.get("name") or "").strip()
+                if tname:
+                    user_tier = tname
+                    break
+        proj = str(load_resp.get("cloudaicompanionProject") or "").strip()
+        if proj:
+            project_id = proj
+
+    status, avail_resp = _ccpa_post(
+        "fetchAvailableModels", access, {"project": project_id}
+    )
+    if status in (401, 403) and allow_agy_refresh:
+        cli_models = fetch_cli_models()
+        access, _ = _load_cli_oauth_token()
+        if not access:
+            return None
+        status, avail_resp = _ccpa_post(
+            "fetchAvailableModels", access, {"project": project_id}
+        )
+
+    if not isinstance(avail_resp, dict):
+        return None
+    models_map = avail_resp.get("models")
+    if not isinstance(models_map, dict) or not models_map:
+        return None
+
+    if not cli_models and allow_agy_refresh:
+        cli_models = fetch_cli_models()
+
+    # Locate the shared Gemini quota pool entry in fetchAvailableModels.
+    gemini_pool: tuple[float, str, bool] | None = None
+    for candidate_key in (
+        "gemini-4-hydrogen-sonar",
+        "gemini-3.8-flash-tiered",
+        "gemini-3-flash",
+        "gemini-2.5-flash",
+    ):
+        entry = models_map.get(candidate_key)
+        if isinstance(entry, dict) and isinstance(entry.get("quotaInfo") or entry.get("quota_info"), dict):
+            gemini_pool = _parse_ccpa_quota_info(entry)
+            break
+    if gemini_pool is None:
+        for k, entry in models_map.items():
+            if "gemini" in k.lower() and isinstance(entry, dict) and isinstance(entry.get("quotaInfo") or entry.get("quota_info"), dict):
+                gemini_pool = _parse_ccpa_quota_info(entry)
+                break
+
+    models: list[dict[str, Any]] = []
+    if cli_models:
+        for model_id, label in cli_models:
+            direct = models_map.get(model_id)
+            if isinstance(direct, dict):
+                frac, reset_time, disabled = _parse_ccpa_quota_info(direct)
+            elif "gemini" in model_id.lower() and gemini_pool is not None:
+                frac, reset_time, disabled = gemini_pool
+            else:
+                continue
+            models.append(
+                {
+                    "label": label or model_id,
+                    "modelId": model_id,
+                    "disabled": disabled,
+                    "remainingFraction": frac,
+                    "remainingPct": round(frac * 100.0, 1),
+                    "resetTime": reset_time,
+                }
+            )
+    else:
+        if gemini_pool is not None:
+            frac, reset_time, disabled = gemini_pool
+            models.append(
+                {
+                    "label": "Gemini (Pool)",
+                    "modelId": "gemini-pool",
+                    "disabled": disabled,
+                    "remainingFraction": frac,
+                    "remainingPct": round(frac * 100.0, 1),
+                    "resetTime": reset_time,
+                }
+            )
+        for model_id, entry in models_map.items():
+            if not isinstance(entry, dict):
+                continue
+            disp = str(entry.get("displayName") or "").strip()
+            if not disp or model_id.startswith("tab_") or "gemini" in model_id.lower():
+                continue
+            frac, reset_time, disabled = _parse_ccpa_quota_info(entry)
+            models.append(
+                {
+                    "label": disp,
+                    "modelId": model_id,
+                    "disabled": disabled,
+                    "remainingFraction": frac,
+                    "remainingPct": round(frac * 100.0, 1),
+                    "resetTime": reset_time,
+                }
+            )
+
+    if not models:
+        return None
+
+    return {
+        "updatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "userTier": user_tier,
+        "source": "cli-api",
         "models": models,
     }
 
@@ -754,6 +1019,8 @@ def record_hook_state(payload: dict[str, Any]) -> None:
     quota_snap: dict[str, Any] | None = None
     if not is_running_in_sandbox() and check_ls_reachable(effective_env)[0]:
         quota_snap = fetch_quota_snapshot(effective_env)
+    elif hook_event == "Stop" and not is_running_in_sandbox():
+        quota_snap = fetch_quota_snapshot_via_cli(allow_agy_refresh=False)
 
     def _mutate(state: dict[str, Any]) -> None:
         env_store = state.setdefault("env", {})

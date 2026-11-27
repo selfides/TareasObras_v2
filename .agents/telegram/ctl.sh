@@ -55,9 +55,25 @@ cmd_start() {
     return 0
   fi
 
-  nohup python3 "$BOT_SCRIPT" >>"$LOG_FILE" 2>&1 </dev/null &
-  local pid=$!
-  echo "$pid" >"$PID_FILE"
+  python3 - "$SCRIPT_DIR" "$BOT_SCRIPT" "$LOG_FILE" "$PID_FILE" <<'PYEOF'
+import subprocess, sys
+from pathlib import Path
+
+script_dir, bot_script, log_file, pid_file = sys.argv[1:5]
+with open(log_file, "a", encoding="utf-8") as lf:
+    proc = subprocess.Popen(
+        [sys.executable, bot_script],
+        cwd=script_dir,
+        stdin=subprocess.DEVNULL,
+        stdout=lf,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+        close_fds=True,
+    )
+Path(pid_file).write_text(f"{proc.pid}\n", encoding="utf-8")
+PYEOF
+  local pid
+  pid="$(cat "$PID_FILE" 2>/dev/null || true)"
   sleep 1
 
   if kill -0 "$pid" 2>/dev/null && is_running; then
