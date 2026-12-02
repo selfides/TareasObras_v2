@@ -50,6 +50,14 @@ export const routes: Routes = [
         loadComponent: () => import('./features/materiales/components/materiales-global.component').then(m => m.MaterialesGlobalComponent)
       },
       {
+        path: 'pedidos',
+        loadComponent: () => import('./features/pedidos/components/pedidos-list.component').then(m => m.PedidosListComponent)
+      },
+      {
+        path: 'pedidos/:id',
+        loadComponent: () => import('./features/pedidos/components/pedido-detail.component').then(m => m.PedidoDetailComponent)
+      },
+      {
         path: 'partes-trabajo',
         loadComponent: () => import('./features/diario/components/partes-trabajo.component').then(m => m.PartesTrabajoComponent)
       },

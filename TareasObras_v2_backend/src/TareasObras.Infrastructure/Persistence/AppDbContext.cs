@@ -40,6 +40,12 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<TicketPendiente> TicketsPendientes => Set<TicketPendiente>();
     public DbSet<Secuencia> Secuencias => Set<Secuencia>();
     public DbSet<ConfiguracionNumeracion> ConfiguracionesNumeracion => Set<ConfiguracionNumeracion>();
+    public DbSet<FamiliaMaterial> FamiliasMaterial => Set<FamiliaMaterial>();
+    public DbSet<Acabado> Acabados => Set<Acabado>();
+    public DbSet<ArticuloCatalogo> ArticulosCatalogo => Set<ArticuloCatalogo>();
+    public DbSet<Pedido> Pedidos => Set<Pedido>();
+    public DbSet<LineaPedido> LineasPedido => Set<LineaPedido>();
+    public DbSet<AdjuntoLineaPedido> AdjuntosLineaPedido => Set<AdjuntoLineaPedido>();
 
     public AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserService currentUser)
         : base(options)
@@ -76,6 +82,12 @@ public class AppDbContext : IdentityDbContext<AppUser>
         builder.Entity<MaterialObra>().HasQueryFilter(m => !m.IsDeleted);
         builder.Entity<Proveedor>().HasQueryFilter(p => !p.IsDeleted);
         builder.Entity<TicketPendiente>().HasQueryFilter(t => !t.IsDeleted);
+        builder.Entity<FamiliaMaterial>().HasQueryFilter(f => !f.IsDeleted);
+        builder.Entity<Acabado>().HasQueryFilter(a => !a.IsDeleted);
+        builder.Entity<ArticuloCatalogo>().HasQueryFilter(a => !a.IsDeleted);
+        builder.Entity<Pedido>().HasQueryFilter(p => !p.IsDeleted);
+        builder.Entity<LineaPedido>().HasQueryFilter(l => !l.IsDeleted);
+        builder.Entity<AdjuntoLineaPedido>().HasQueryFilter(a => !a.IsDeleted);
 
         // Presupuesto → Obra
         builder.Entity<Presupuesto>()
@@ -187,7 +199,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasData(
                 new ConfiguracionNumeracion { Tipo = Domain.Enums.TipoNumeracion.Obra,        Formato = "OBR-{yyyy}-{n}", Relleno = 4, ReinicioAnual = true },
                 new ConfiguracionNumeracion { Tipo = Domain.Enums.TipoNumeracion.Presupuesto, Formato = "PRE-{yyyy}-{n}", Relleno = 4, ReinicioAnual = true },
-                new ConfiguracionNumeracion { Tipo = Domain.Enums.TipoNumeracion.Tarea,       Formato = "{obra}-T{n}",    Relleno = 3, ReinicioAnual = false });
+                new ConfiguracionNumeracion { Tipo = Domain.Enums.TipoNumeracion.Tarea,       Formato = "{obra}-T{n}",    Relleno = 3, ReinicioAnual = false },
+                new ConfiguracionNumeracion { Tipo = Domain.Enums.TipoNumeracion.Pedido,      Formato = "PED-{yyyy}-{n}", Relleno = 4, ReinicioAnual = true });
         });
 
         // Decimales precision
@@ -256,6 +269,143 @@ public class AppDbContext : IdentityDbContext<AppUser>
             .Property(r => r.LatitudFin).HasPrecision(10, 7);
         builder.Entity<RegistroHoras>()
             .Property(r => r.LongitudFin).HasPrecision(10, 7);
+
+        // ─── Pedidos, Familias, Acabados, Catálogo y Adjuntos de Forma ────
+        builder.Entity<MaterialObra>()
+            .HasOne(m => m.LineaPedido)
+            .WithMany()
+            .HasForeignKey(m => m.LineaPedidoId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.Entity<FamiliaMaterial>(e =>
+        {
+            e.ToTable("FamiliasMaterial");
+            e.Property(f => f.Codigo).IsRequired().HasMaxLength(30);
+            e.Property(f => f.Nombre).IsRequired().HasMaxLength(100);
+            e.Property(f => f.Descripcion).HasMaxLength(500);
+            e.Property(f => f.MaterialDefecto).HasMaxLength(80);
+            e.Property(f => f.UnidadDefecto).IsRequired().HasMaxLength(20);
+            e.HasIndex(f => f.Codigo).IsUnique().HasFilter("\"IsDeleted\" = false");
+            e.HasOne(f => f.FamiliaPadre)
+                .WithMany(f => f.Subfamilias)
+                .HasForeignKey(f => f.FamiliaPadreId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Acabado>(e =>
+        {
+            e.ToTable("Acabados");
+            e.Property(a => a.Codigo).IsRequired().HasMaxLength(40);
+            e.Property(a => a.Nombre).IsRequired().HasMaxLength(120);
+            e.Property(a => a.ColorHex).HasMaxLength(7);
+            e.Property(a => a.IncrementoPorcentaje).HasPrecision(5, 2);
+            e.HasIndex(a => a.Codigo).IsUnique().HasFilter("\"IsDeleted\" = false");
+        });
+
+        builder.Entity<ArticuloCatalogo>(e =>
+        {
+            e.ToTable("ArticulosCatalogo");
+            e.Property(a => a.Referencia).IsRequired().HasMaxLength(60);
+            e.Property(a => a.Descripcion).IsRequired().HasMaxLength(250);
+            e.Property(a => a.UnidadBase).IsRequired().HasMaxLength(20);
+            e.Property(a => a.PrecioCosteBase).HasPrecision(10, 2);
+            e.Property(a => a.LargoComercialMm).HasPrecision(10, 2);
+            e.Property(a => a.PesoKgPorMetro).HasPrecision(8, 3);
+            e.Property(a => a.DespunteMm).HasPrecision(6, 2);
+            e.Property(a => a.AnchoComercialMm).HasPrecision(10, 2);
+            e.Property(a => a.AltoComercialMm).HasPrecision(10, 2);
+            e.Property(a => a.EspesorMm).HasPrecision(8, 2);
+            e.Property(a => a.PesoKgPorM2).HasPrecision(8, 3);
+            e.Property(a => a.MinimoFacturableM2).HasPrecision(6, 3);
+            e.HasIndex(a => new { a.FamiliaMaterialId, a.Referencia }).IsUnique().HasFilter("\"IsDeleted\" = false");
+            e.HasOne(a => a.FamiliaMaterial)
+                .WithMany()
+                .HasForeignKey(a => a.FamiliaMaterialId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(a => a.ProveedorHabitual)
+                .WithMany()
+                .HasForeignKey(a => a.ProveedorHabitualId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<Pedido>(e =>
+        {
+            e.ToTable("Pedidos");
+            e.Property(p => p.Numero).IsRequired().HasMaxLength(40);
+            e.Property(p => p.DireccionEntrega).HasMaxLength(300);
+            e.Property(p => p.ReferenciaProveedor).HasMaxLength(80);
+            e.Property(p => p.Observaciones).HasMaxLength(1000);
+            e.HasIndex(p => p.Numero).IsUnique();
+            e.HasOne(p => p.Obra)
+                .WithMany()
+                .HasForeignKey(p => p.ObraId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(p => p.Proveedor)
+                .WithMany()
+                .HasForeignKey(p => p.ProveedorId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<LineaPedido>(e =>
+        {
+            e.ToTable("LineasPedido");
+            e.Property(l => l.Referencia).HasMaxLength(80);
+            e.Property(l => l.Descripcion).IsRequired().HasMaxLength(300);
+            e.Property(l => l.Material).HasMaxLength(80);
+            e.Property(l => l.AcabadoTexto).HasMaxLength(120);
+            e.Property(l => l.AcabadoInteriorTexto).HasMaxLength(120);
+            e.Property(l => l.Unidad).IsRequired().HasMaxLength(20);
+            e.Property(l => l.Cantidad).HasPrecision(12, 3);
+            e.Property(l => l.CantidadRecibida).HasPrecision(12, 3);
+            e.Property(l => l.LargoMm).HasPrecision(10, 2);
+            e.Property(l => l.AnchoMm).HasPrecision(10, 2);
+            e.Property(l => l.AltoMm).HasPrecision(10, 2);
+            e.Property(l => l.EspesorMm).HasPrecision(8, 2);
+            e.Property(l => l.PesoUnitarioKg).HasPrecision(10, 3);
+            e.Property(l => l.PesoTotalKg).HasPrecision(12, 3);
+            e.Property(l => l.PrecioUnitario).HasPrecision(10, 2);
+            e.Property(l => l.FormaTipo).HasMaxLength(60);
+            e.Property(l => l.Observaciones).HasMaxLength(500);
+            e.HasOne(l => l.Pedido)
+                .WithMany(p => p.Lineas)
+                .HasForeignKey(l => l.PedidoId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(l => l.FamiliaMaterial)
+                .WithMany()
+                .HasForeignKey(l => l.FamiliaMaterialId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(l => l.ArticuloCatalogo)
+                .WithMany()
+                .HasForeignKey(l => l.ArticuloCatalogoId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(l => l.Acabado)
+                .WithMany()
+                .HasForeignKey(l => l.AcabadoId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(l => l.AcabadoInterior)
+                .WithMany()
+                .HasForeignKey(l => l.AcabadoInteriorId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(l => l.LineaPartida)
+                .WithMany()
+                .HasForeignKey(l => l.LineaPartidaId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<AdjuntoLineaPedido>(e =>
+        {
+            e.ToTable("AdjuntosLineaPedido");
+            e.Property(a => a.NombreArchivoOriginal).IsRequired().HasMaxLength(255);
+            e.Property(a => a.MimeType).IsRequired().HasMaxLength(100);
+            e.Property(a => a.ArchivoOriginalUrl).HasMaxLength(500);
+            e.Property(a => a.GeometriaJson).HasColumnType("jsonb");
+            e.Property(a => a.ReferenciaCara).HasMaxLength(100);
+            e.Property(a => a.Observaciones).HasMaxLength(500);
+            e.HasOne(a => a.LineaPedido)
+                .WithMany(l => l.Adjuntos)
+                .HasForeignKey(a => a.LineaPedidoId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
     }
 
 

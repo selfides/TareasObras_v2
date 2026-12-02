@@ -805,6 +805,12 @@ export class ShellComponent {
       route: "/materiales",
     },
     {
+      label: "Pedidos a Proveedor",
+      category: "Navegación ERP",
+      icon: "pi pi-shopping-cart",
+      route: "/pedidos",
+    },
+    {
       label: "Proveedores",
       category: "Navegación ERP",
       icon: "pi pi-truck",
@@ -906,6 +912,7 @@ export class ShellComponent {
     {
       name: "Recursos & Logística",
       items: [
+        { label: "Pedidos", icon: "pi pi-shopping-cart", route: "/pedidos" },
         { label: "Materiales", icon: "pi pi-box", route: "/materiales" },
         {
           label: "Proveedores",

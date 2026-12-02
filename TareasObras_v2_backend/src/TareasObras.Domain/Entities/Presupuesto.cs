@@ -167,6 +167,7 @@ public class MaterialObra : BaseEntity
     public Guid ObraId { get; private set; }
     public Guid? ProveedorId { get; private set; }
     public Guid? LineaPartidaId { get; private set; }
+    public Guid? LineaPedidoId { get; private set; }
     public string Descripcion { get; private set; } = string.Empty;
     public string Unidad { get; private set; } = string.Empty;
     public decimal Cantidad { get; private set; }
@@ -187,6 +188,7 @@ public class MaterialObra : BaseEntity
     public Obra Obra { get; private set; } = null!;
     public Proveedor? Proveedor { get; private set; }
     public LineaPartida? LineaPartida { get; private set; }
+    public LineaPedido? LineaPedido { get; private set; }
 
     private MaterialObra() { }
 

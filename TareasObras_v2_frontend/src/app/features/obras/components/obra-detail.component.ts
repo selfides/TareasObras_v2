@@ -14,6 +14,7 @@ import { ObraTabPresupuestosComponent } from './tabs/obra-tab-presupuestos/obra-
 import { ObraTabManoObraComponent } from './tabs/obra-tab-mano-obra/obra-tab-mano-obra.component';
 import { ObraTabMaterialesComponent } from './tabs/obra-tab-materiales/obra-tab-materiales.component';
 import { ObraDialogComponent } from './obra-dialog.component';
+import { PedidosListComponent } from '../../pedidos/components/pedidos-list.component';
 
 @Component({
   selector: 'app-obra-detail',
@@ -21,7 +22,7 @@ import { ObraDialogComponent } from './obra-dialog.component';
   imports: [CommonModule, RouterLink, FormsModule, ButtonModule, SkeletonModule,
             TabsModule,
             ObraTabInfoComponent, ObraTabPresupuestosComponent, ObraTabManoObraComponent, ObraTabMaterialesComponent,
-            ObraDialogComponent],
+            ObraDialogComponent, PedidosListComponent],
   templateUrl: './obra-detail.component.html'
 })
 export class ObraDetailComponent implements OnInit {

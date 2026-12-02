@@ -27,6 +27,7 @@ public class NumeracionService : INumeracionService
             [TipoNumeracion.Obra]        = new() { Tipo = TipoNumeracion.Obra,        Formato = "OBR-{yyyy}-{n}", Relleno = 4, ReinicioAnual = true },
             [TipoNumeracion.Presupuesto] = new() { Tipo = TipoNumeracion.Presupuesto, Formato = "PRE-{yyyy}-{n}", Relleno = 4, ReinicioAnual = true },
             [TipoNumeracion.Tarea]       = new() { Tipo = TipoNumeracion.Tarea,       Formato = "{obra}-T{n}",    Relleno = 3, ReinicioAnual = false },
+            [TipoNumeracion.Pedido]      = new() { Tipo = TipoNumeracion.Pedido,      Formato = "PED-{yyyy}-{n}", Relleno = 4, ReinicioAnual = true },
         };
 
     private readonly AppDbContext _ctx;
@@ -94,6 +95,16 @@ public class NumeracionService : INumeracionService
                 return p is null
                     ? new DisponibilidadCodigo(normalizado, true, null, null, null)
                     : new DisponibilidadCodigo(normalizado, false, p.IsDeleted ? "Eliminada" : "Activa", p.Id, p.Descripcion);
+            }
+            case TipoNumeracion.Pedido:
+            {
+                var ped = await _ctx.Pedidos.IgnoreQueryFilters().AsNoTracking()
+                    .Where(x => x.Numero == normalizado)
+                    .Select(x => new { x.Id, x.Observaciones, x.IsDeleted })
+                    .FirstOrDefaultAsync(ct);
+                return ped is null
+                    ? new DisponibilidadCodigo(normalizado, true, null, null, null)
+                    : new DisponibilidadCodigo(normalizado, false, ped.IsDeleted ? "Eliminada" : "Activa", ped.Id, ped.Observaciones);
             }
             default:
                 // Las tareas aún no tienen campo Codigo (Fase 4).
@@ -195,6 +206,7 @@ public class NumeracionService : INumeracionService
     {
         TipoNumeracion.Obra        => _ctx.Obras.IgnoreQueryFilters().AnyAsync(o => o.Codigo == codigo, ct),
         TipoNumeracion.Presupuesto => _ctx.Presupuestos.IgnoreQueryFilters().AnyAsync(p => p.Numero == codigo, ct),
+        TipoNumeracion.Pedido      => _ctx.Pedidos.IgnoreQueryFilters().AnyAsync(p => p.Numero == codigo, ct),
         _                          => Task.FromResult(false) // Tareas: sin campo Codigo hasta la Fase 4
     };
 

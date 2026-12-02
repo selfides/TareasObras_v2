@@ -55,6 +55,7 @@
         <p-tab value="presupuesto">Presupuesto</p-tab>
         <p-tab value="horas">Mano de Obra</p-tab>
         <p-tab value="materiales">Materiales</p-tab>
+        <p-tab value="pedidos">Pedidos</p-tab>
       </p-tablist>
       <p-tabpanels>
 
@@ -91,6 +92,17 @@
         <p-tabpanel value="materiales">
           @defer (on immediate) {
             <app-obra-tab-materiales [obraId]="obraId()" [availableMaterialBudgetLines]="availableMaterialBudgetLines()" (totalesActualizados)="onTotalesMateriales($event)" />
+          } @placeholder {
+            <div class="space-y-4 mt-4"><p-skeleton height="60px" /><p-skeleton height="200px" /></div>
+          }
+        </p-tabpanel>
+
+        <!-- TAB PEDIDOS -->
+        <p-tabpanel value="pedidos">
+          @defer (on immediate) {
+            <div class="mt-4">
+              <app-pedidos-list [obraId]="obraId()" />
+            </div>
           } @placeholder {
             <div class="space-y-4 mt-4"><p-skeleton height="60px" /><p-skeleton height="200px" /></div>
           }

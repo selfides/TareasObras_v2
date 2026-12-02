@@ -141,6 +141,58 @@ public interface ITicketPendienteRepository
     void Delete(TicketPendiente ticket);
 }
 
+public interface IFamiliaMaterialRepository
+{
+    Task<FamiliaMaterial?> GetByIdAsync(Guid id, CancellationToken ct = default);
+    Task<FamiliaMaterial?> GetByCodigoAsync(string codigo, CancellationToken ct = default);
+    Task<IEnumerable<FamiliaMaterial>> GetAllAsync(bool soloActivas = false, CancellationToken ct = default);
+    Task AddAsync(FamiliaMaterial familia, CancellationToken ct = default);
+    void Update(FamiliaMaterial familia);
+    void Delete(FamiliaMaterial familia);
+}
+
+public interface IAcabadoRepository
+{
+    Task<Acabado?> GetByIdAsync(Guid id, CancellationToken ct = default);
+    Task<Acabado?> GetByCodigoAsync(string codigo, CancellationToken ct = default);
+    Task<IEnumerable<Acabado>> GetAllAsync(bool soloActivos = false, CancellationToken ct = default);
+    Task AddAsync(Acabado acabado, CancellationToken ct = default);
+    void Update(Acabado acabado);
+    void Delete(Acabado acabado);
+}
+
+public interface IArticuloCatalogoRepository
+{
+    Task<ArticuloCatalogo?> GetByIdAsync(Guid id, CancellationToken ct = default);
+    Task<IEnumerable<ArticuloCatalogo>> GetFilteredAsync(Guid? familiaId = null, string? search = null, bool soloActivos = true, CancellationToken ct = default);
+    Task AddAsync(ArticuloCatalogo articulo, CancellationToken ct = default);
+    void Update(ArticuloCatalogo articulo);
+    void Delete(ArticuloCatalogo articulo);
+}
+
+public interface IPedidoRepository
+{
+    Task<Pedido?> GetByIdAsync(Guid id, CancellationToken ct = default);
+    Task<Pedido?> GetByIdWithDetailsAsync(Guid id, CancellationToken ct = default);
+    Task<IEnumerable<Pedido>> GetFilteredAsync(
+        Guid? obraId = null,
+        bool soloStock = false,
+        Guid? proveedorId = null,
+        Domain.Enums.EstadoPedido? estado = null,
+        string? search = null,
+        string? createdBy = null,
+        CancellationToken ct = default);
+    Task<LineaPedido?> GetLineaByIdAsync(Guid lineaId, CancellationToken ct = default);
+    Task<AdjuntoLineaPedido?> GetAdjuntoByIdAsync(Guid adjuntoId, CancellationToken ct = default);
+    Task AddAsync(Pedido pedido, CancellationToken ct = default);
+    Task AddLineaAsync(LineaPedido linea, CancellationToken ct = default);
+    Task AddAdjuntoAsync(AdjuntoLineaPedido adjunto, CancellationToken ct = default);
+    void Update(Pedido pedido);
+    void Delete(Pedido pedido);
+    void DeleteLinea(LineaPedido linea);
+    void DeleteAdjunto(AdjuntoLineaPedido adjunto);
+}
+
 public interface IUnitOfWork
 {
     IObraRepository Obras { get; }
@@ -157,6 +209,10 @@ public interface IUnitOfWork
     ILineaPartidaRepository LineasPartida { get; }
     IProveedorRepository Proveedores { get; }
     ITicketPendienteRepository TicketsPendientes { get; }
+    IFamiliaMaterialRepository FamiliasMaterial { get; }
+    IAcabadoRepository Acabados { get; }
+    IArticuloCatalogoRepository ArticulosCatalogo { get; }
+    IPedidoRepository Pedidos { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }
 

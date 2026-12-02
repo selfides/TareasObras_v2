@@ -160,6 +160,13 @@ public enum GrupoAcabado
     Inox = 6,
     Otro = 99
 }
+
+public enum TipoOrigenAdjunto
+{
+    ArchivoDefinido = 1,
+    ManoAlzadaIA = 2,
+    EditorVectorial = 3
+}
 ```
 
 Y en `TipoNumeracion.cs`:
@@ -223,7 +230,10 @@ Tabla única con discriminador `Tipo` (`TipoLineaPedido`) y columnas físicas ti
 | `PrecioUnitario` | `decimal(10,2)?` | Opcional (puede pedirse sin precio cerrado) |
 | `UnidadPrecio` | `UnidadPrecioPedido` | `PorUnidad`, `PorMetroLineal`, `PorMetroCuadrado`, `PorKg` |
 | `LineaPartidaId` | `Guid?` | FK nullable a `LineaPartida` del presupuesto de la obra |
+| `TieneFormaEspecial` | `bool` | Marca visual `[FORMA]` en líneas de vidrio/chapa con croquis o geometría no rectangular |
+| `FormaTipo` | `string? (60)` | Clasificación opcional (`Trapecio`, `Triángulo`, `Chaflán`, `Escote`, `Arco`, `PlegadoChapa`, `Polígono`, `DXF`) |
 | `Observaciones` | `string? (500)` | Plegados de chapa, cantos pulidos, palillaje, corte a medida, etc. |
+| `Adjuntos` | `ICollection<AdjuntoLineaPedido>` | Planos DXF/PDF/imagen o croquis vectoriales limpios asociados a la línea |
 
 **Propiedades calculadas (`[NotMapped]`):**
 * `MetrosLinealesTotales`: `Tipo == Barra && LargoMm.HasValue ? Math.Round(Cantidad * (LargoMm.Value / 1000m), 3) : null`
@@ -250,7 +260,35 @@ Tabla única con discriminador `Tipo` (`TipoLineaPedido`) y columnas físicas ti
 | `EspesorMm` | — | Opcional | Opcional | **Obligatorio (>0)** | — |
 | **Cálculo automático** | — | `ml` totales | `m²` ud y totales | `m²` ud y totales | — |
 
-### 3.5. Trazabilidad con Costes Reales (`MaterialObra`)
+### 3.5. Formas Especiales y Croquis Técnicos (`AdjuntoLineaPedido : BaseEntity`)
+Para soportar **vidrios y chapas con formas especiales** (trapecios, escotes, chaflanes, arcos, chapas plegadas) sin distorsionar medidas reales, se añade una entidad hija `1..N` por `LineaPedido` que reutiliza `LocalFileStorageService` y el cliente de **Gemini Visión** ya existentes en el proyecto.
+
+#### Modelo `AdjuntoLineaPedido : BaseEntity`
+| Propiedad | Tipo | Notas |
+| :--- | :--- | :--- |
+| `LineaPedidoId` | `Guid` | FK a `LineaPedido` (`OnDelete(Cascade)`) |
+| `TipoOrigen` | `TipoOrigenAdjunto` | `ArchivoDefinido = 1`, `ManoAlzadaIA = 2`, `EditorVectorial = 3` |
+| `NombreArchivoOriginal` | `string (255)` | Nombre original del fichero subido o generado |
+| `MimeType` | `string (100)` | `application/dxf`, `image/jpeg`, `image/png`, `application/pdf`, `image/svg+xml` |
+| `ArchivoOriginalUrl` | `string? (500)` | Fichero original intacto (`DXF`, `JPG`, `PNG`, `PDF` o foto del croquis) |
+| `GeometriaJson` | `string? (jsonb)` | Geometría estructurada en PostgreSQL (`jsonb`): vértices `(x,y)` en `mm`, segmentos rectos/arcos, cotas, ángulos, taladros, desarrollo de plegado |
+| `SvgLimpio` | `string?` | SVG vectorial limpio a líneas rectas con cotas (para UI e impresión en Hoja de Pedido) |
+| `ReferenciaCara` | `string? (100)` | **Obligatorio en formas:** ej. `Vista desde Exterior`, `Vista desde Interior`, `Cara vista / lacada exterior` *(evita piezas fabricadas en espejo)* |
+| `Observaciones` | `string? (500)` | Notas de fabricación/corte del croquis |
+
+#### Estrategia en 3 vías unificadas
+1. **Archivo bien definido (`DXF`, `JPG`, `PNG`, `PDF`) → Se mantiene intacto:**
+   * Se conserva el archivo original descargable sin pasar por IA.
+   * Si es `.dxf` (texto plano), el parser extrae entidades (`LINE`, `LWPOLYLINE`, `ARC`) para renderizar una **previsualización SVG limpia** y proponer automáticamente el rectángulo envolvente (`AnchoMm × AltoMm`).
+2. **Croquis a mano alzada (foto de papel/boceto) → IA a vector limpio (*Human-in-the-Loop*):**
+   * **Nunca** se genera una imagen nueva por píxeles (deformaría ángulos y cotas).
+   * Gemini Visión devuelve JSON estructurado con `TipoForma`, vértices en `mm`, segmentos, cotas leídas y avisos de cierre/legibilidad.
+   * El frontend dibuja un **SVG limpio a líneas rectas editable** (para ajustar cualquier cota/vértice antes de guardar), guarda tanto la foto original como el vector limpio, y permite **exportar a `.dxf`**.
+3. **Plantillas paramétricas rápidas y editor recto:**
+   * Vidrios: *Trapecio*, *Triángulo*, *Chaflán*, *Escote en esquina*, *Medio punto* y lienzo punto-a-punto con imán `90°/45°`.
+   * Chapas plegadas: definición de tramos y ángulos (`30 mm → 90° → 150 mm → 90° → 40 mm`) con cálculo automático del **desarrollo total en `mm`** para cizalla.
+
+### 3.6. Trazabilidad con Costes Reales (`MaterialObra`)
 En `TareasObras.Domain/Entities/Presupuesto.cs` (`MaterialObra`):
 * Añadir `public Guid? LineaPedidoId { get; private set; }` + navegación `public LineaPedido? LineaPedido { get; private set; }` (`OnDelete(SetNull)`).
 * Permite que al recibir un pedido e imputar el material a la obra quede enlazado con su línea de pedido de origen y se evite imputar dos veces el mismo albarán o factura.
@@ -262,12 +300,12 @@ En `TareasObras.Domain/Entities/Presupuesto.cs` (`MaterialObra`):
 Siguiendo estrictamente la estructura existente del proyecto:
 
 ### 4.1. `TareasObras.Domain`
-* `Enums/PedidosEnums.cs` (`TipoLineaPedido`, `EstadoPedido`, `UnidadPrecioPedido`, `OrigenPedido`, `GrupoAcabado`).
+* `Enums/PedidosEnums.cs` (`TipoLineaPedido`, `EstadoPedido`, `UnidadPrecioPedido`, `OrigenPedido`, `GrupoAcabado`, `TipoOrigenAdjunto`).
 * `Enums/TipoNumeracion.cs` (añadir `Pedido = 4`).
 * `Entities/FamiliaMaterial.cs` (con factory methods `Create`, `Update`, `Desactivar`).
 * `Entities/Acabado.cs` (con factory methods `Create`, `Update`).
 * `Entities/ArticuloCatalogo.cs` (con factory methods `Create`, `Update` y métodos específicos para parámetros 1D/2D).
-* `Entities/Pedido.cs` (`Pedido` + `LineaPedido` con métodos de dominio: `AgregarLinea`, `ActualizarLinea`, `EliminarLinea`, `CambiarEstado`, `RegistrarRecepcion`, `Cancelar`).
+* `Entities/Pedido.cs` (`Pedido` + `LineaPedido` + `AdjuntoLineaPedido` con métodos de dominio: `AgregarLinea`, `ActualizarLinea`, `EliminarLinea`, `CambiarEstado`, `RegistrarRecepcion`, `Cancelar`, `AgregarAdjunto`, `EliminarAdjunto`).
 * `Entities/Presupuesto.cs` (añadir `LineaPedidoId` en `MaterialObra`).
 
 ### 4.2. `TareasObras.Application`
@@ -288,13 +326,17 @@ Siguiendo estrictamente la estructura existente del proyecto:
 
 ### 4.3. `TareasObras.Infrastructure`
 * `Persistence/AppDbContext.cs`:
-  * `DbSet<FamiliaMaterial>`, `DbSet<Acabado>`, `DbSet<ArticuloCatalogo>`, `DbSet<Pedido>`, `DbSet<LineaPedido>`.
+  * `DbSet<FamiliaMaterial>`, `DbSet<Acabado>`, `DbSet<ArticuloCatalogo>`, `DbSet<Pedido>`, `DbSet<LineaPedido>`, `DbSet<AdjuntoLineaPedido>`.
   * Filtros globales de soft delete (`HasQueryFilter(e => !e.IsDeleted)`).
-  * Precisiones decimales explícitas (`(12,3)` cantidades, `(10,2)` medidas mm y precios, `(8,2)` espesor, `(8,3)` pesos por metro/m²).
+  * Precisiones decimales explícitas (`(12,3)` cantidades, `(10,2)` medidas mm y precios, `(8,2)` espesor, `(8,3)` pesos por metro/m²) y columna `GeometriaJson` mapeada como `jsonb` en PostgreSQL.
   * Índices únicos en `Pedido.Numero`, `FamiliaMaterial.Codigo`, `Acabado.Codigo`, y compuesto `(FamiliaMaterialId, Referencia)` en `ArticuloCatalogo` (cuando `Referencia` no sea nula y `!IsDeleted`).
   * Seed en `ConfiguracionNumeracion` para `TipoNumeracion.Pedido` (`PED-{yyyy}-{n}`).
   * Seed inicial de `FamiliaMaterial` y `Acabado` básicos (Bruto, Blanco RAL 9010, Gris Antracita RAL 7016, Negro RAL 9005, Anodizado Plata, Inox Satinado).
 * `Persistence/Repositories/Repositories.cs`: implementar repositorios + actualizar `UnitOfWork`.
+* Servicios de infraestructura para formas:
+  * Reutilizar `LocalFileStorageService` bajo `/uploads/pedidos/{año}/{mes}/`.
+  * `IDxfParserService` (Fase 1): lee entidades `LINE`/`LWPOLYLINE`/`ARC` de archivos `.dxf` para extraer preview SVG y `AnchoMm × AltoMm`.
+  * `ICroquisIaService` (Fase 2): reutiliza el patrón de Gemini Visión para vectorizar croquis a mano alzada a `GeometriaJson` + exportador `.dxf`.
 * Migración EF Core (PostgreSQL / `Npgsql`):
   ```bash
   dotnet ef migrations add AddPedidosYCatalogoFamilias --project src/TareasObras.Infrastructure --startup-project src/TareasObras.API
@@ -302,18 +344,25 @@ Siguiendo estrictamente la estructura existente del proyecto:
   ```
 
 ### 4.4. `TareasObras.API`
-Controladores siguiendo las políticas de autorización existentes (`[Authorize]` lectura, `[Authorize(Roles = "Admin,Supervisor")]` escritura, `[Authorize(Roles = "Admin")]` borrados definitivos cuando aplique):
+Políticas de autorización confirmadas:
+* **Lectura (`GET`):** `[Authorize]` (todos los roles autenticados).
+* **Operarios (`Operario`):** pueden crear pedidos en estado **`Borrador`** (`POST /api/pedidos`) y gestionar líneas/adjuntos únicamente en **sus propios borradores** (`CreatedBy == currentUser && Estado == Borrador`). No pueden cambiar estado a `Enviado`, recepcionar ni borrar pedidos enviados.
+* **Admin / Supervisor:** gestión completa (aprobar/enviar, editar cualquier pedido, recepcionar, imputar a obra, gestionar maestros de Familias/Acabados/Catálogo).
 
+Controladores:
 * **`FamiliasMaterialController`** (`/api/familias-material`): `GET`, `GET /{id}`, `POST`, `PUT /{id}`, `DELETE /{id}`
 * **`AcabadosController`** (`/api/acabados`): `GET`, `POST`, `PUT /{id}`, `DELETE /{id}`
 * **`CatalogoArticulosController`** (`/api/catalogo-articulos`): `GET` (paginado/filtrado por familia y búsqueda), `GET /{id}`, `POST`, `PUT /{id}`, `DELETE /{id}`
 * **`PedidosController`** (`/api/pedidos`):
   * `GET /api/pedidos` · `GET /api/pedidos/{id}` · `GET /api/pedidos/obra/{obraId}`
-  * `POST /api/pedidos` · `PUT /api/pedidos/{id}` · `DELETE /api/pedidos/{id}`
-  * `PATCH /api/pedidos/{id}/estado`
-  * `POST /api/pedidos/{id}/lineas` · `PUT /api/pedidos/{id}/lineas/{lineaId}` · `DELETE /api/pedidos/{id}/lineas/{lineaId}`
+  * `POST /api/pedidos` *(Admin, Supervisor, Operario — Operario solo `Borrador`)*
+  * `PUT /api/pedidos/{id}` · `DELETE /api/pedidos/{id}`
+  * `PATCH /api/pedidos/{id}/estado` *(Admin, Supervisor)*
+  * `POST /api/pedidos/{id}/lineas` · `PUT /api/pedidos/{id}/lineas/{lineaId}` · `DELETE /api/pedidos/{id}/lineas/{lineaId}` · `POST /api/pedidos/{id}/lineas/{lineaId}/duplicar`
+  * `POST /api/pedidos/{id}/lineas/{lineaId}/adjuntos` · `GET /api/pedidos/{id}/lineas/{lineaId}/adjuntos/{adjuntoId}/archivo` · `DELETE /api/pedidos/{id}/lineas/{lineaId}/adjuntos/{adjuntoId}`
+  * `POST /api/pedidos/{id}/lineas/{lineaId}/adjuntos/analizar-croquis-ia` *(Fase 2)* · `GET /api/pedidos/{id}/lineas/{lineaId}/adjuntos/{adjuntoId}/exportar-dxf` *(Fase 2)*
   * `POST /api/pedidos/{id}/lineas/{lineaId}/guardar-catalogo`
-  * `POST /api/pedidos/{id}/recepcion`
+  * `POST /api/pedidos/{id}/recepcion` *(Admin, Supervisor)*
 
 ---
 
@@ -367,26 +416,32 @@ Gracias a diseñar hoy `FamiliaMaterial`, `Acabado`, `ArticuloCatalogo` (con par
 
 ## 7. Plan de Ejecución por Fases
 
-### Fase 1 — Núcleo de Pedidos + Maestros Base (MVP Operativo)
+### Fase 1 — Núcleo de Pedidos + Maestros Base + Adjuntos de Forma Definidos (MVP Operativo)
 * **Backend:**
-  * Enums, entidades (`FamiliaMaterial`, `Acabado`, `ArticuloCatalogo`, `Pedido`, `LineaPedido`), extensión `MaterialObra.LineaPedidoId` y `TipoNumeracion.Pedido`.
-  * Migración PostgreSQL + seed de familias y acabados iniciales.
-  * Repositorios, `UnitOfWork`, CQRS Handlers y Validators de Pedidos, Familias y Acabados + Controllers.
+  * Enums (`PedidosEnums.cs` incluyendo `TipoOrigenAdjunto`), entidades (`FamiliaMaterial`, `Acabado`, `ArticuloCatalogo`, `Pedido`, `LineaPedido`, `AdjuntoLineaPedido`), extensión `MaterialObra.LineaPedidoId` y `TipoNumeracion.Pedido`.
+  * Migración PostgreSQL + seed de familias y acabados iniciales + `ConfiguracionNumeracion` para `Pedido`.
+  * Repositorios, `UnitOfWork`, CQRS Handlers y Validators (incluyendo reglas de `Operario` en `Borrador` y soporte bicolor).
+  * Servicio `IDxfParserService` + endpoints de adjuntos de forma (`DXF`, `JPG`, `PNG`, `PDF`) con preview SVG y extracción de `AnchoMm × AltoMm` en `.dxf`.
+  * Controladores `FamiliasMaterialController`, `AcabadosController` y `PedidosController`.
 * **Frontend:**
   * Modelos y servicios Angular (`pedidos.service.ts`, `familias-material.service.ts`, `acabados.service.ts`).
-  * Listado global `/pedidos`, pestaña `Pedidos` en `ObraDetailComponent` y Editor de Pedido con formulario dinámico por tipo/familia, cálculo en vivo (`ml`, `m²`, importe) y duplicado de líneas.
+  * Listado global `/pedidos`, pestaña `Pedidos` en `ObraDetailComponent` y Editor de Pedido con formulario dinámico por tipo/familia, soporte bicolor, cálculo en vivo (`ml`, `m²`, importe), duplicado de líneas y adjuntar/previsualizar formas (`DXF`/`JPG`/`PNG`/`PDF` + `ReferenciaCara`).
 
-### Fase 2 — Recepción, Costes Reales, Salida a Proveedor y Maestros UI
-* **Backend:** `RegistrarRecepcionPedidoCommand` (recepción parcial/total + creación automática opcional en `MaterialObra` enlazada por `LineaPedidoId`) y cambio de estados con validaciones.
+### Fase 2 — Recepción, Costes Reales, Hoja de Pedido con Anexo de Croquis e IA Mano Alzada
+* **Backend:**
+  * `RegistrarRecepcionPedidoCommand` (recepción parcial/total + creación automática opcional en `MaterialObra` enlazada por `LineaPedidoId`) y cambio de estados con validaciones.
+  * `ICroquisIaService` (Gemini Visión → `GeometriaJson` vectorial → SVG limpio a líneas rectas) + exportación a `.dxf`.
 * **Frontend:**
   * Modal de recepción parcial/total con imputación a obra.
-  * Vista de impresión / PDF agrupada por familia y botón *"Copiar para WhatsApp / Email"*.
+  * Botón **"Limpiar croquis a mano alzada con IA"** con editor interactivo de cotas/vértices sobre SVG recto y descarga `.dxf`.
+  * Vista de impresión / PDF agrupada por familia con **Anexo de Croquis** automático (dibujos limpios, `ReferenciaCara`, medidas envolventes) y botón *"Copiar para WhatsApp / Email"*.
   * Pantalla de administración de **Familias** y **Acabados** (con selector de color hex) en `/catalogo`.
 
-### Fase 3 — Catálogo Técnico Completo y Conexión con Presupuestos / Facturas IA
+### Fase 3 — Catálogo Técnico Completo, Plantillas Paramétricas y Conexión con Presupuestos / IA
 * **Frontend + Backend:**
   * Pestaña completa de **Artículos de Catálogo** en `/catalogo` con parámetros 1D (`LargoComercialMm`, `PesoKgPorMetro`, `DespunteMm`) y 2D (`AnchoComercialMm`, `AltoComercialMm`, `EspesorMm`, `TieneSentidoVeta`).
   * Autocompletado de artículos al crear líneas + acción **"Guardar línea en catálogo"**.
+  * **Plantillas paramétricas rápidas** para vidrios (*Trapecio*, *Triángulo*, *Chaflán*, *Escote*, *Medio punto*) y **chapas plegadas** con cálculo automático del desarrollo para cizalla.
   * Generación asistida de Pedido desde líneas de material de un `Presupuesto` aprobado.
   * Vinculación opcional de albaranes/facturas escaneadas con IA contra pedidos pendientes de recibir.
 
@@ -398,9 +453,10 @@ Gracias a diseñar hoy `FamiliaMaterial`, `Acabado`, `ArticuloCatalogo` (con par
 
 ---
 
-## 8. Decisiones a Confirmar Antes de Iniciar la Fase 1
+## 8. Decisiones Confirmadas ✅
 
-1. **Unidades en milímetros (`mm`):** fijar todas las medidas físicas (`LargoMm`, `AnchoMm`, `AltoMm`, `EspesorMm`) en `mm` en BD y UI (con conversión automática visual a `ml` y `m²`). *Muy recomendable para no sufrir conversiones cuando llegue el optimizador de barras y cizallas.*
-2. **Soporte Bicolor desde Fase 1:** incluir `AcabadoInteriorId` / `AcabadoInteriorTexto` en `LineaPedido` desde el principio (añade complejidad mínima hoy y evita migraciones en perfiles RPT/PVC bicolor).
-3. **`ObraId` opcional:** permitir pedidos sin obra asignada para reposición de stock/taller.
-4. **Permisos de `Operario`:** definir si los operarios solo consultan pedidos de sus obras o si también pueden crear pedidos en estado `Borrador` (solicitudes de material desde taller/obra para que un Supervisor los revise y envíe).
+1. **Formas especiales en vidrios y chapas:** Aprobado el enfoque en 3 vías con `AdjuntoLineaPedido` y `ReferenciaCara` (Fase 1: adjuntos definidos `DXF`/`JPG`/`PNG`/`PDF` + preview SVG/bounding box de DXF; Fase 2: IA mano alzada a vector limpio + export DXF + Anexo de Croquis; Fase 3: plantillas paramétricas y desarrollo de plegado).
+2. **Unidades en milímetros (`mm`):** Confirmado. Todas las medidas (`LargoMm`, `AnchoMm`, `AltoMm`, `EspesorMm`) se almacenan en `mm`, mostrando la conversión visual a `ml` y `m²`.
+3. **Soporte Bicolor (Exterior / Interior):** Confirmado desde Fase 1 (`AcabadoId`/`AcabadoTexto` + `AcabadoInteriorId`/`AcabadoInteriorTexto`).
+4. **`ObraId` opcional:** Confirmado. Se permiten pedidos de stock/taller sin obra asociada.
+5. **Permisos de `Operario`:** Confirmado. Los operarios pueden crear pedidos en estado `Borrador` (y editar líneas/adjuntos de sus propios borradores); `Admin` y `Supervisor` revisan, envían y recepcionan.

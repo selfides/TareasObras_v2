@@ -378,6 +378,179 @@ public class TicketPendienteRepository : ITicketPendienteRepository
     public void Delete(TicketPendiente ticket) => _ctx.TicketsPendientes.Remove(ticket);
 }
 
+public class FamiliaMaterialRepository : IFamiliaMaterialRepository
+{
+    private readonly AppDbContext _ctx;
+    public FamiliaMaterialRepository(AppDbContext ctx) => _ctx = ctx;
+
+    public async Task<FamiliaMaterial?> GetByIdAsync(Guid id, CancellationToken ct = default)
+        => await _ctx.FamiliasMaterial.Include(f => f.FamiliaPadre).FirstOrDefaultAsync(f => f.Id == id, ct);
+
+    public async Task<FamiliaMaterial?> GetByCodigoAsync(string codigo, CancellationToken ct = default)
+        => await _ctx.FamiliasMaterial.FirstOrDefaultAsync(f => f.Codigo == codigo.Trim().ToUpperInvariant(), ct);
+
+    public async Task<IEnumerable<FamiliaMaterial>> GetAllAsync(bool soloActivas = false, CancellationToken ct = default)
+    {
+        var q = _ctx.FamiliasMaterial.Include(f => f.FamiliaPadre).AsQueryable();
+        if (soloActivas) q = q.Where(f => f.Activa);
+        return await q.OrderBy(f => f.Orden).ThenBy(f => f.Nombre).ToListAsync(ct);
+    }
+
+    public async Task AddAsync(FamiliaMaterial familia, CancellationToken ct = default) => await _ctx.FamiliasMaterial.AddAsync(familia, ct);
+    public void Update(FamiliaMaterial familia) => _ctx.FamiliasMaterial.Update(familia);
+    public void Delete(FamiliaMaterial familia) => _ctx.FamiliasMaterial.Remove(familia);
+}
+
+public class AcabadoRepository : IAcabadoRepository
+{
+    private readonly AppDbContext _ctx;
+    public AcabadoRepository(AppDbContext ctx) => _ctx = ctx;
+
+    public async Task<Acabado?> GetByIdAsync(Guid id, CancellationToken ct = default)
+        => await _ctx.Acabados.FirstOrDefaultAsync(a => a.Id == id, ct);
+
+    public async Task<Acabado?> GetByCodigoAsync(string codigo, CancellationToken ct = default)
+        => await _ctx.Acabados.FirstOrDefaultAsync(a => a.Codigo == codigo.Trim().ToUpperInvariant(), ct);
+
+    public async Task<IEnumerable<Acabado>> GetAllAsync(bool soloActivos = false, CancellationToken ct = default)
+    {
+        var q = _ctx.Acabados.AsQueryable();
+        if (soloActivos) q = q.Where(a => a.Activo);
+        return await q.OrderBy(a => a.Grupo).ThenBy(a => a.Nombre).ToListAsync(ct);
+    }
+
+    public async Task AddAsync(Acabado acabado, CancellationToken ct = default) => await _ctx.Acabados.AddAsync(acabado, ct);
+    public void Update(Acabado acabado) => _ctx.Acabados.Update(acabado);
+    public void Delete(Acabado acabado) => _ctx.Acabados.Remove(acabado);
+}
+
+public class ArticuloCatalogoRepository : IArticuloCatalogoRepository
+{
+    private readonly AppDbContext _ctx;
+    public ArticuloCatalogoRepository(AppDbContext ctx) => _ctx = ctx;
+
+    public async Task<ArticuloCatalogo?> GetByIdAsync(Guid id, CancellationToken ct = default)
+        => await _ctx.ArticulosCatalogo
+            .Include(a => a.FamiliaMaterial)
+            .Include(a => a.ProveedorHabitual)
+            .FirstOrDefaultAsync(a => a.Id == id, ct);
+
+    public async Task<IEnumerable<ArticuloCatalogo>> GetFilteredAsync(Guid? familiaId = null, string? search = null, bool soloActivos = true, CancellationToken ct = default)
+    {
+        var q = _ctx.ArticulosCatalogo
+            .Include(a => a.FamiliaMaterial)
+            .Include(a => a.ProveedorHabitual)
+            .AsQueryable();
+
+        if (soloActivos) q = q.Where(a => a.Activo);
+        if (familiaId.HasValue && familiaId.Value != Guid.Empty) q = q.Where(a => a.FamiliaMaterialId == familiaId.Value);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            q = q.Where(a => a.Referencia.ToLower().Contains(term) || a.Descripcion.ToLower().Contains(term));
+        }
+
+        return await q.OrderBy(a => a.Referencia).Take(200).ToListAsync(ct);
+    }
+
+    public async Task AddAsync(ArticuloCatalogo articulo, CancellationToken ct = default) => await _ctx.ArticulosCatalogo.AddAsync(articulo, ct);
+    public void Update(ArticuloCatalogo articulo) => _ctx.ArticulosCatalogo.Update(articulo);
+    public void Delete(ArticuloCatalogo articulo) => _ctx.ArticulosCatalogo.Remove(articulo);
+}
+
+public class PedidoRepository : IPedidoRepository
+{
+    private readonly AppDbContext _ctx;
+    public PedidoRepository(AppDbContext ctx) => _ctx = ctx;
+
+    public async Task<Pedido?> GetByIdAsync(Guid id, CancellationToken ct = default)
+        => await _ctx.Pedidos
+            .Include(p => p.Obra)
+            .Include(p => p.Proveedor)
+            .FirstOrDefaultAsync(p => p.Id == id, ct);
+
+    public async Task<Pedido?> GetByIdWithDetailsAsync(Guid id, CancellationToken ct = default)
+        => await _ctx.Pedidos
+            .Include(p => p.Obra)
+            .Include(p => p.Proveedor)
+            .Include(p => p.Lineas.Where(l => !l.IsDeleted).OrderBy(l => l.Orden))
+                .ThenInclude(l => l.FamiliaMaterial)
+            .Include(p => p.Lineas.Where(l => !l.IsDeleted))
+                .ThenInclude(l => l.Acabado)
+            .Include(p => p.Lineas.Where(l => !l.IsDeleted))
+                .ThenInclude(l => l.AcabadoInterior)
+            .Include(p => p.Lineas.Where(l => !l.IsDeleted))
+                .ThenInclude(l => l.Adjuntos.Where(a => !a.IsDeleted))
+            .FirstOrDefaultAsync(p => p.Id == id, ct);
+
+    public async Task<IEnumerable<Pedido>> GetFilteredAsync(
+        Guid? obraId = null,
+        bool soloStock = false,
+        Guid? proveedorId = null,
+        Domain.Enums.EstadoPedido? estado = null,
+        string? search = null,
+        string? createdBy = null,
+        CancellationToken ct = default)
+    {
+        var q = _ctx.Pedidos
+            .Include(p => p.Obra)
+            .Include(p => p.Proveedor)
+            .Include(p => p.Lineas.Where(l => !l.IsDeleted))
+            .AsQueryable();
+
+        if (soloStock)
+            q = q.Where(p => p.ObraId == null);
+        else if (obraId.HasValue && obraId.Value != Guid.Empty)
+            q = q.Where(p => p.ObraId == obraId.Value);
+
+        if (proveedorId.HasValue && proveedorId.Value != Guid.Empty)
+            q = q.Where(p => p.ProveedorId == proveedorId.Value);
+
+        if (estado.HasValue)
+            q = q.Where(p => p.Estado == estado.Value);
+
+        if (!string.IsNullOrWhiteSpace(createdBy))
+            q = q.Where(p => p.CreatedBy == createdBy);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            q = q.Where(p =>
+                p.Numero.ToLower().Contains(term) ||
+                (p.ReferenciaProveedor != null && p.ReferenciaProveedor.ToLower().Contains(term)) ||
+                (p.Observaciones != null && p.Observaciones.ToLower().Contains(term)) ||
+                (p.Obra != null && (p.Obra.Codigo.ToLower().Contains(term) || p.Obra.Nombre.ToLower().Contains(term))) ||
+                (p.Proveedor != null && p.Proveedor.Nombre.ToLower().Contains(term)) ||
+                p.Lineas.Any(l => !l.IsDeleted && (l.Descripcion.ToLower().Contains(term) || (l.Referencia != null && l.Referencia.ToLower().Contains(term)))));
+        }
+
+        return await q.OrderByDescending(p => p.FechaPedido).ThenByDescending(p => p.CreatedAt).ToListAsync(ct);
+    }
+
+    public async Task<LineaPedido?> GetLineaByIdAsync(Guid lineaId, CancellationToken ct = default)
+        => await _ctx.LineasPedido
+            .Include(l => l.Pedido)
+            .Include(l => l.FamiliaMaterial)
+            .Include(l => l.Acabado)
+            .Include(l => l.AcabadoInterior)
+            .Include(l => l.Adjuntos.Where(a => !a.IsDeleted))
+            .FirstOrDefaultAsync(l => l.Id == lineaId, ct);
+
+    public async Task<AdjuntoLineaPedido?> GetAdjuntoByIdAsync(Guid adjuntoId, CancellationToken ct = default)
+        => await _ctx.AdjuntosLineaPedido
+            .Include(a => a.LineaPedido)
+                .ThenInclude(l => l.Pedido)
+            .FirstOrDefaultAsync(a => a.Id == adjuntoId, ct);
+
+    public async Task AddAsync(Pedido pedido, CancellationToken ct = default) => await _ctx.Pedidos.AddAsync(pedido, ct);
+    public async Task AddLineaAsync(LineaPedido linea, CancellationToken ct = default) => await _ctx.LineasPedido.AddAsync(linea, ct);
+    public async Task AddAdjuntoAsync(AdjuntoLineaPedido adjunto, CancellationToken ct = default) => await _ctx.AdjuntosLineaPedido.AddAsync(adjunto, ct);
+    public void Update(Pedido pedido) => _ctx.Pedidos.Update(pedido);
+    public void Delete(Pedido pedido) => _ctx.Pedidos.Remove(pedido);
+    public void DeleteLinea(LineaPedido linea) => _ctx.LineasPedido.Remove(linea);
+    public void DeleteAdjunto(AdjuntoLineaPedido adjunto) => _ctx.AdjuntosLineaPedido.Remove(adjunto);
+}
+
 public class UnitOfWork : IUnitOfWork
 {
     private readonly AppDbContext _ctx;
@@ -396,6 +569,10 @@ public class UnitOfWork : IUnitOfWork
     public ILineaPartidaRepository LineasPartida { get; }
     public IProveedorRepository Proveedores { get; }
     public ITicketPendienteRepository TicketsPendientes { get; }
+    public IFamiliaMaterialRepository FamiliasMaterial { get; }
+    public IAcabadoRepository Acabados { get; }
+    public IArticuloCatalogoRepository ArticulosCatalogo { get; }
+    public IPedidoRepository Pedidos { get; }
 
     public UnitOfWork(AppDbContext ctx)
     {
@@ -414,6 +591,10 @@ public class UnitOfWork : IUnitOfWork
         LineasPartida = new LineaPartidaRepository(ctx);
         Proveedores = new ProveedorRepository(ctx);
         TicketsPendientes = new TicketPendienteRepository(ctx);
+        FamiliasMaterial = new FamiliaMaterialRepository(ctx);
+        Acabados = new AcabadoRepository(ctx);
+        ArticulosCatalogo = new ArticuloCatalogoRepository(ctx);
+        Pedidos = new PedidoRepository(ctx);
     }
 
     public Task<int> SaveChangesAsync(CancellationToken ct = default) => _ctx.SaveChangesAsync(ct);
