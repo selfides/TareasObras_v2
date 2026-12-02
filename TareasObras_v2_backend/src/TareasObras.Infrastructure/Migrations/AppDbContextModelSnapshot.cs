@@ -154,6 +154,226 @@ namespace TareasObras.Infrastructure.Migrations
                     b.ToTable("UsuarioTokens", (string)null);
                 });
 
+            modelBuilder.Entity("TareasObras.Domain.Entities.Acabado", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("ColorHex")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Grupo")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("IncrementoPorcentaje")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Codigo")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.ToTable("Acabados", (string)null);
+                });
+
+            modelBuilder.Entity("TareasObras.Domain.Entities.AdjuntoLineaPedido", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ArchivoOriginalUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<string>("GeometriaJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("LineaPedidoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("MimeType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("NombreArchivoOriginal")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ReferenciaCara")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("SvgLimpio")
+                        .HasColumnType("text");
+
+                    b.Property<int>("TipoOrigen")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LineaPedidoId");
+
+                    b.ToTable("AdjuntosLineaPedido", (string)null);
+                });
+
+            modelBuilder.Entity("TareasObras.Domain.Entities.ArticuloCatalogo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("AltoComercialMm")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<decimal?>("AnchoComercialMm")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Descripcion")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<decimal?>("DespunteMm")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("numeric(6,2)");
+
+                    b.Property<bool>("EsPerfilBicolor")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("EspesorMm")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)");
+
+                    b.Property<Guid>("FamiliaMaterialId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("LargoComercialMm")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<decimal?>("MinimoFacturableM2")
+                        .HasPrecision(6, 3)
+                        .HasColumnType("numeric(6,3)");
+
+                    b.Property<decimal?>("PesoKgPorM2")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)");
+
+                    b.Property<decimal?>("PesoKgPorMetro")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)");
+
+                    b.Property<decimal?>("PrecioCosteBase")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<Guid?>("ProveedorHabitualId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Referencia")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<bool>("TieneSentidoVeta")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("UnidadBase")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("UnidadPrecioDefecto")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("UnidadesPorEnvase")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProveedorHabitualId");
+
+                    b.HasIndex("FamiliaMaterialId", "Referencia")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.ToTable("ArticulosCatalogo", (string)null);
+                });
+
             modelBuilder.Entity("TareasObras.Domain.Entities.AuditLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -291,6 +511,13 @@ namespace TareasObras.Infrastructure.Migrations
                             Formato = "{obra}-T{n}",
                             ReinicioAnual = false,
                             Relleno = 3
+                        },
+                        new
+                        {
+                            Tipo = 4,
+                            Formato = "PED-{yyyy}-{n}",
+                            ReinicioAnual = true,
+                            Relleno = 4
                         });
                 });
 
@@ -326,6 +553,85 @@ namespace TareasObras.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Cuadrillas");
+                });
+
+            modelBuilder.Entity("TareasObras.Domain.Entities.FamiliaMaterial", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Descripcion")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("EsOptimizableCorte")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("FamiliaPadreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("MaterialDefecto")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("PermiteAcabado")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("PermiteBicolor")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("TipoComportamiento")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UnidadDefecto")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("UnidadPrecioDefecto")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Codigo")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.HasIndex("FamiliaPadreId");
+
+                    b.ToTable("FamiliasMaterial", (string)null);
                 });
 
             modelBuilder.Entity("TareasObras.Domain.Entities.LineaPartida", b =>
@@ -368,6 +674,144 @@ namespace TareasObras.Infrastructure.Migrations
                     b.HasIndex("PartidaId");
 
                     b.ToTable("LineasPartida");
+                });
+
+            modelBuilder.Entity("TareasObras.Domain.Entities.LineaPedido", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AcabadoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AcabadoInteriorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AcabadoInteriorTexto")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("AcabadoTexto")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<decimal?>("AltoMm")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<decimal?>("AnchoMm")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<Guid?>("ArticuloCatalogoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Cantidad")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)");
+
+                    b.Property<decimal>("CantidadRecibida")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Descripcion")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<decimal?>("EspesorMm")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)");
+
+                    b.Property<Guid>("FamiliaMaterialId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FormaTipo")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("LargoMm")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<Guid?>("LineaPartidaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Material")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("PedidoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("PesoTotalKg")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)");
+
+                    b.Property<decimal?>("PesoUnitarioKg")
+                        .HasPrecision(10, 3)
+                        .HasColumnType("numeric(10,3)");
+
+                    b.Property<decimal?>("PrecioUnitario")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("Referencia")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<bool>("TieneFormaEspecial")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Tipo")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Unidad")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("UnidadPrecio")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AcabadoId");
+
+                    b.HasIndex("AcabadoInteriorId");
+
+                    b.HasIndex("ArticuloCatalogoId");
+
+                    b.HasIndex("FamiliaMaterialId");
+
+                    b.HasIndex("LineaPartidaId");
+
+                    b.HasIndex("PedidoId");
+
+                    b.ToTable("LineasPedido", (string)null);
                 });
 
             modelBuilder.Entity("TareasObras.Domain.Entities.LineaPresupuestoHoras", b =>
@@ -510,6 +954,9 @@ namespace TareasObras.Infrastructure.Migrations
                     b.Property<Guid?>("LineaPartidaId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("LineaPedidoId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("NumeroAlbaran")
                         .HasColumnType("text");
 
@@ -548,6 +995,8 @@ namespace TareasObras.Infrastructure.Migrations
                     b.HasIndex("DocumentoHash");
 
                     b.HasIndex("LineaPartidaId");
+
+                    b.HasIndex("LineaPedidoId");
 
                     b.HasIndex("ObraId");
 
@@ -712,6 +1161,77 @@ namespace TareasObras.Infrastructure.Migrations
                     b.HasIndex("PresupuestoId");
 
                     b.ToTable("PartidasPresupuesto");
+                });
+
+            modelBuilder.Entity("TareasObras.Domain.Entities.Pedido", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DireccionEntrega")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("Estado")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("FechaEntregaPrevista")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("FechaPedido")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("FechaRecepcion")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Numero")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid?>("ObraId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("Origen")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ProveedorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReferenciaProveedor")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Numero")
+                        .IsUnique();
+
+                    b.HasIndex("ObraId");
+
+                    b.HasIndex("ProveedorId");
+
+                    b.ToTable("Pedidos", (string)null);
                 });
 
             modelBuilder.Entity("TareasObras.Domain.Entities.Presupuesto", b =>
@@ -1219,6 +1739,45 @@ namespace TareasObras.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TareasObras.Domain.Entities.AdjuntoLineaPedido", b =>
+                {
+                    b.HasOne("TareasObras.Domain.Entities.LineaPedido", "LineaPedido")
+                        .WithMany("Adjuntos")
+                        .HasForeignKey("LineaPedidoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("LineaPedido");
+                });
+
+            modelBuilder.Entity("TareasObras.Domain.Entities.ArticuloCatalogo", b =>
+                {
+                    b.HasOne("TareasObras.Domain.Entities.FamiliaMaterial", "FamiliaMaterial")
+                        .WithMany()
+                        .HasForeignKey("FamiliaMaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TareasObras.Domain.Entities.Proveedor", "ProveedorHabitual")
+                        .WithMany()
+                        .HasForeignKey("ProveedorHabitualId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("FamiliaMaterial");
+
+                    b.Navigation("ProveedorHabitual");
+                });
+
+            modelBuilder.Entity("TareasObras.Domain.Entities.FamiliaMaterial", b =>
+                {
+                    b.HasOne("TareasObras.Domain.Entities.FamiliaMaterial", "FamiliaPadre")
+                        .WithMany("Subfamilias")
+                        .HasForeignKey("FamiliaPadreId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("FamiliaPadre");
+                });
+
             modelBuilder.Entity("TareasObras.Domain.Entities.LineaPartida", b =>
                 {
                     b.HasOne("TareasObras.Domain.Entities.CategoriaOperario", "CategoriaOperario")
@@ -1234,6 +1793,53 @@ namespace TareasObras.Infrastructure.Migrations
                     b.Navigation("CategoriaOperario");
 
                     b.Navigation("Partida");
+                });
+
+            modelBuilder.Entity("TareasObras.Domain.Entities.LineaPedido", b =>
+                {
+                    b.HasOne("TareasObras.Domain.Entities.Acabado", "Acabado")
+                        .WithMany()
+                        .HasForeignKey("AcabadoId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("TareasObras.Domain.Entities.Acabado", "AcabadoInterior")
+                        .WithMany()
+                        .HasForeignKey("AcabadoInteriorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("TareasObras.Domain.Entities.ArticuloCatalogo", "ArticuloCatalogo")
+                        .WithMany()
+                        .HasForeignKey("ArticuloCatalogoId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("TareasObras.Domain.Entities.FamiliaMaterial", "FamiliaMaterial")
+                        .WithMany()
+                        .HasForeignKey("FamiliaMaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TareasObras.Domain.Entities.LineaPartida", "LineaPartida")
+                        .WithMany()
+                        .HasForeignKey("LineaPartidaId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("TareasObras.Domain.Entities.Pedido", "Pedido")
+                        .WithMany("Lineas")
+                        .HasForeignKey("PedidoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Acabado");
+
+                    b.Navigation("AcabadoInterior");
+
+                    b.Navigation("ArticuloCatalogo");
+
+                    b.Navigation("FamiliaMaterial");
+
+                    b.Navigation("LineaPartida");
+
+                    b.Navigation("Pedido");
                 });
 
             modelBuilder.Entity("TareasObras.Domain.Entities.LineaPresupuestoHoras", b =>
@@ -1273,6 +1879,11 @@ namespace TareasObras.Infrastructure.Migrations
                         .HasForeignKey("LineaPartidaId")
                         .OnDelete(DeleteBehavior.NoAction);
 
+                    b.HasOne("TareasObras.Domain.Entities.LineaPedido", "LineaPedido")
+                        .WithMany()
+                        .HasForeignKey("LineaPedidoId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("TareasObras.Domain.Entities.Obra", "Obra")
                         .WithMany("Materiales")
                         .HasForeignKey("ObraId")
@@ -1285,6 +1896,8 @@ namespace TareasObras.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("LineaPartida");
+
+                    b.Navigation("LineaPedido");
 
                     b.Navigation("Obra");
 
@@ -1318,6 +1931,23 @@ namespace TareasObras.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Presupuesto");
+                });
+
+            modelBuilder.Entity("TareasObras.Domain.Entities.Pedido", b =>
+                {
+                    b.HasOne("TareasObras.Domain.Entities.Obra", "Obra")
+                        .WithMany()
+                        .HasForeignKey("ObraId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("TareasObras.Domain.Entities.Proveedor", "Proveedor")
+                        .WithMany()
+                        .HasForeignKey("ProveedorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Obra");
+
+                    b.Navigation("Proveedor");
                 });
 
             modelBuilder.Entity("TareasObras.Domain.Entities.Presupuesto", b =>
@@ -1432,6 +2062,16 @@ namespace TareasObras.Infrastructure.Migrations
                     b.Navigation("Tareas");
                 });
 
+            modelBuilder.Entity("TareasObras.Domain.Entities.FamiliaMaterial", b =>
+                {
+                    b.Navigation("Subfamilias");
+                });
+
+            modelBuilder.Entity("TareasObras.Domain.Entities.LineaPedido", b =>
+                {
+                    b.Navigation("Adjuntos");
+                });
+
             modelBuilder.Entity("TareasObras.Domain.Entities.Obra", b =>
                 {
                     b.Navigation("Materiales");
@@ -1449,6 +2089,11 @@ namespace TareasObras.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("TareasObras.Domain.Entities.PartidaPresupuesto", b =>
+                {
+                    b.Navigation("Lineas");
+                });
+
+            modelBuilder.Entity("TareasObras.Domain.Entities.Pedido", b =>
                 {
                     b.Navigation("Lineas");
                 });
