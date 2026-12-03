@@ -217,3 +217,45 @@ export interface UploadAdjuntoResultDto {
   dxfAltoMm?: number;
   medidasActualizadasEnLinea: boolean;
 }
+
+export interface LineaRecepcionRequest {
+  lineaPedidoId: string;
+  cantidadRecibidaAhora: number;
+  precioUnitarioReal?: number | null;
+}
+
+export interface RegistrarRecepcionRequest {
+  fechaRecepcion?: string | null;
+  numeroAlbaran?: string | null;
+  observaciones?: string | null;
+  imputarMaterialObra: boolean;
+  lineas: LineaRecepcionRequest[];
+}
+
+export interface RecepcionResultadoDto {
+  pedido: PedidoDetailDto;
+  lineasActualizadas: number;
+  materialesImputados: number;
+}
+
+export interface VerticeCroquisDto {
+  x: number;
+  y: number;
+}
+
+export interface GeometriaCroquisDto {
+  tipoForma: string;
+  anchoMm: number;
+  altoMm: number;
+  vertices: VerticeCroquisDto[];
+  cerrado: boolean;
+  avisos?: string[];
+  notasDetectadas?: string | null;
+}
+
+export interface AnalizarCroquisIaResultDto {
+  adjunto: AdjuntoLineaPedidoDto;
+  geometria: GeometriaCroquisDto;
+  medidasActualizadasEnLinea: boolean;
+  usadoModoRespaldo: boolean;
+}

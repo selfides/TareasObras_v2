@@ -67,7 +67,7 @@ internal static class PedidoPermissionGuard
             if (!string.Equals(pedido.CreatedBy, user.UserName, StringComparison.OrdinalIgnoreCase))
                 throw new UnauthorizedAccessException("Solo puedes modificar tus propios pedidos en borrador.");
         }
-        else if (pedido.Estado is EstadoPedido.Recibido or EstadoPedido.Cancelado)
+        else if (pedido.Estado is EstadoPedido.RecibidoParcial or EstadoPedido.Recibido or EstadoPedido.Cancelado)
         {
             throw new InvalidOperationException($"No se puede modificar un pedido en estado {pedido.Estado}.");
         }
@@ -94,6 +94,12 @@ public class CreatePedidoCommandHandler : IRequestHandler<CreatePedidoCommand, P
                 ?? throw new KeyNotFoundException("La obra indicada no existe.");
             if (string.IsNullOrWhiteSpace(direccion))
                 direccion = obra.Direccion;
+        }
+
+        if (string.IsNullOrWhiteSpace(direccion))
+        {
+            var empresa = await _uow.ConfiguracionEmpresa.GetAsync(ct);
+            direccion = empresa?.ObtenerDireccionEntregaDefecto();
         }
 
         if (cmd.ProveedorId.HasValue)

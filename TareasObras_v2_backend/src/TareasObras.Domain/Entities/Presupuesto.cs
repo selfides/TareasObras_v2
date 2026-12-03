@@ -209,13 +209,15 @@ public class MaterialObra : BaseEntity
         string? cifProveedor = null,
         decimal? porcentajeIva = null,
         decimal? importeIva = null,
-        decimal? baseImponible = null)
+        decimal? baseImponible = null,
+        Guid? lineaPedidoId = null)
     {
         return new MaterialObra
         {
             ObraId = obraId,
             ProveedorId = proveedorId,
             LineaPartidaId = lineaPartidaId,
+            LineaPedidoId = lineaPedidoId,
             Descripcion = descripcion.Trim(),
             Unidad = unidad.Trim(),
             Cantidad = cantidad,

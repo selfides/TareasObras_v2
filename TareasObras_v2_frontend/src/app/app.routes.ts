@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, adminGuard } from './core/guards/guards';
+import { authGuard, adminGuard, supervisorGuard } from './core/guards/guards';
 
 export const routes: Routes = [
   {
@@ -58,6 +58,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/pedidos/components/pedido-detail.component').then(m => m.PedidoDetailComponent)
       },
       {
+        path: 'catalogo',
+        loadComponent: () => import('./features/catalogo/components/catalogo-maestro.component').then(m => m.CatalogoMaestroComponent),
+        canActivate: [supervisorGuard]
+      },
+      {
         path: 'partes-trabajo',
         loadComponent: () => import('./features/diario/components/partes-trabajo.component').then(m => m.PartesTrabajoComponent)
       },
@@ -68,6 +73,11 @@ export const routes: Routes = [
       {
         path: 'usuarios',
         loadComponent: () => import('./features/usuarios/components/usuarios.component').then(m => m.UsuariosComponent),
+        canActivate: [adminGuard]
+      },
+      {
+        path: 'configuracion',
+        loadComponent: () => import('./features/configuracion/components/configuracion.component').then(m => m.ConfiguracionComponent),
         canActivate: [adminGuard]
       },
       {

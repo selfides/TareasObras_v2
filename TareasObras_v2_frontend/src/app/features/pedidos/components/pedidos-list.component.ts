@@ -466,9 +466,12 @@ export class PedidosListComponent implements OnInit, OnChanges {
     if (this.auth.isSupervisor()) {
       return p.estado === ESTADO_PEDIDO.Borrador || p.estado === ESTADO_PEDIDO.Enviado;
     }
+    const u = this.auth.user();
+    const createdBy = p.createdBy?.trim().toLowerCase();
+    if (!createdBy || p.estado !== ESTADO_PEDIDO.Borrador) return false;
     return (
-      p.estado === ESTADO_PEDIDO.Borrador &&
-      p.createdBy?.toLowerCase() === this.auth.user()?.email?.toLowerCase()
+      createdBy === u?.nombreCompleto?.trim().toLowerCase() ||
+      createdBy === u?.email?.trim().toLowerCase()
     );
   }
 

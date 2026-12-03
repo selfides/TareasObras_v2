@@ -46,6 +46,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<Pedido> Pedidos => Set<Pedido>();
     public DbSet<LineaPedido> LineasPedido => Set<LineaPedido>();
     public DbSet<AdjuntoLineaPedido> AdjuntosLineaPedido => Set<AdjuntoLineaPedido>();
+    public DbSet<ConfiguracionEmpresa> ConfiguracionEmpresa => Set<ConfiguracionEmpresa>();
 
     public AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserService currentUser)
         : base(options)
@@ -88,6 +89,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
         builder.Entity<Pedido>().HasQueryFilter(p => !p.IsDeleted);
         builder.Entity<LineaPedido>().HasQueryFilter(l => !l.IsDeleted);
         builder.Entity<AdjuntoLineaPedido>().HasQueryFilter(a => !a.IsDeleted);
+        builder.Entity<ConfiguracionEmpresa>().HasQueryFilter(c => !c.IsDeleted);
 
         // Presupuesto → Obra
         builder.Entity<Presupuesto>()
@@ -405,6 +407,25 @@ public class AppDbContext : IdentityDbContext<AppUser>
                 .WithMany(l => l.Adjuntos)
                 .HasForeignKey(a => a.LineaPedidoId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ConfiguracionEmpresa>(e =>
+        {
+            e.ToTable("ConfiguracionEmpresa");
+            e.Property(c => c.NombreComercial).IsRequired().HasMaxLength(150);
+            e.Property(c => c.RazonSocial).HasMaxLength(200);
+            e.Property(c => c.CifNif).HasMaxLength(30);
+            e.Property(c => c.Direccion).HasMaxLength(300);
+            e.Property(c => c.CodigoPostal).HasMaxLength(15);
+            e.Property(c => c.Poblacion).HasMaxLength(120);
+            e.Property(c => c.Provincia).HasMaxLength(120);
+            e.Property(c => c.Telefono).HasMaxLength(40);
+            e.Property(c => c.Email).HasMaxLength(150);
+            e.Property(c => c.Web).HasMaxLength(200);
+            e.Property(c => c.DireccionTallerEntrega).HasMaxLength(300);
+            e.Property(c => c.NotasPiePedido).HasMaxLength(500);
+            e.Property(c => c.LogoUrl).HasMaxLength(500);
+            e.Property(c => c.LogoMimeType).HasMaxLength(100);
         });
     }
 

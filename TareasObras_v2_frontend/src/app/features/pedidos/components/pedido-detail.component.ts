@@ -23,6 +23,10 @@ import { ProveedoresService } from '../../../core/services/proveedores.service';
 import { FamiliasMaterialService } from '../../../core/services/familias-material.service';
 import { AcabadosService } from '../../../core/services/acabados.service';
 import { PedidosService } from '../../../core/services/pedidos.service';
+import {
+  ConfiguracionEmpresaDto,
+  ConfiguracionEmpresaService,
+} from '../../../core/services/configuracion-empresa.service';
 import { ObraListDto, ProveedorDto } from '../../../core/models';
 import {
   AcabadoDto,
@@ -30,6 +34,7 @@ import {
   ESTADO_PEDIDO,
   EstadoPedido,
   FamiliaMaterialDto,
+  GeometriaCroquisDto,
   LineaPedidoDto,
   PedidoDetailDto,
   SaveLineaPedidoRequest,
@@ -38,6 +43,7 @@ import {
   UNIDAD_PRECIO_PEDIDO,
   UnidadPrecioPedido,
 } from '../../../core/models/pedidos.models';
+import { buildPedidoWhatsAppText, openPedidoPrintWindow } from '../utils/pedido-export.util';
 
 @Component({
   selector: 'app-pedido-detail',
@@ -100,6 +106,31 @@ import {
           </div>
 
           <div class="flex flex-wrap gap-2">
+            <p-button
+              label="Copiar WhatsApp"
+              icon="pi pi-copy"
+              severity="secondary"
+              [outlined]="true"
+              size="small"
+              (onClick)="copiarWhatsApp()"
+            />
+            <p-button
+              label="Imprimir / PDF"
+              icon="pi pi-print"
+              severity="secondary"
+              [outlined]="true"
+              size="small"
+              (onClick)="imprimirPedido()"
+            />
+            @if (auth.isSupervisor() && (ped.estado === ESTADO.Enviado || ped.estado === ESTADO.RecibidoParcial)) {
+              <p-button
+                label="Recibir material"
+                icon="pi pi-box"
+                severity="info"
+                size="small"
+                (onClick)="abrirRecepcion()"
+              />
+            }
             @if (auth.isSupervisor() && ped.estado === ESTADO.Borrador) {
               <p-button
                 label="Marcar como Enviado"
@@ -126,7 +157,7 @@ import {
                 severity="danger"
                 [outlined]="true"
                 size="small"
-                (onClick)="cambiarEstado(ESTADO.Cancelado)"
+                (onClick)="confirmarCancelar(ped)"
               />
             }
           </div>
@@ -351,6 +382,14 @@ import {
                 </td>
                 <td class="text-right font-medium text-sm whitespace-nowrap">
                   {{ l.cantidad | number:'1.0-3' }} {{ l.unidad }}
+                  @if (l.cantidadRecibida > 0) {
+                    <div
+                      class="text-[11px] font-semibold mt-0.5"
+                      [class]="l.cantidadRecibida >= l.cantidad ? 'text-green-600' : 'text-amber-600'"
+                    >
+                      Recib: {{ l.cantidadRecibida | number:'1.0-3' }}
+                    </div>
+                  }
                 </td>
                 <td class="text-right font-mono text-xs whitespace-nowrap text-surface-600 dark:text-surface-300">
                   @if (l.metrosLinealesTotales) {
@@ -651,14 +690,27 @@ import {
                   placeholder="Notas del croquis/plano (opcional)..."
                   class="flex-1"
                 />
-                <p-button
-                  label="Subir adjunto"
-                  icon="pi pi-upload"
-                  size="small"
-                  [disabled]="!selectedFile"
-                  [loading]="uploadingAdjunto()"
-                  (onClick)="subirAdjunto()"
-                />
+                <div class="flex flex-wrap gap-2">
+                  <p-button
+                    label="Subir tal cual"
+                    icon="pi pi-upload"
+                    size="small"
+                    severity="secondary"
+                    [outlined]="true"
+                    [disabled]="!selectedFile"
+                    [loading]="uploadingAdjunto()"
+                    (onClick)="subirAdjunto()"
+                  />
+                  <p-button
+                    label="Limpiar mano alzada (IA)"
+                    icon="pi pi-sparkles"
+                    size="small"
+                    [disabled]="!selectedFile || !esImagenSeleccionada()"
+                    [loading]="analyzingCroquis()"
+                    pTooltip="Vectoriza una foto de croquis a mano alzada en líneas rectas acotadas"
+                    (onClick)="analizarCroquisConIa()"
+                  />
+                </div>
               </div>
             </div>
           }
@@ -677,13 +729,38 @@ import {
                       <div class="font-medium text-sm truncate" [title]="adj.nombreArchivoOriginal">
                         {{ adj.nombreArchivoOriginal }}
                       </div>
-                      @if (adj.referenciaCara) {
-                        <span class="inline-block text-[11px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 mt-1">
-                          {{ adj.referenciaCara }}
-                        </span>
-                      }
+                      <div class="flex items-center gap-1.5 flex-wrap mt-1">
+                        @if (adj.tipoOrigen === 2) {
+                          <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">
+                            IA Vectorial
+                          </span>
+                        }
+                        @if (adj.referenciaCara) {
+                          <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                            {{ adj.referenciaCara }}
+                          </span>
+                        }
+                      </div>
                     </div>
                     <div class="flex gap-1 shrink-0">
+                      @if (tieneVerticesEditables(adj)) {
+                        @if (pedido()?.puedeEditar) {
+                          <p-button
+                            icon="pi pi-sliders-h"
+                            [text]="true"
+                            size="small"
+                            pTooltip="Editar vértices / cotas"
+                            (onClick)="abrirEditorGeometria(adj)"
+                          />
+                        }
+                        <p-button
+                          icon="pi pi-file-export"
+                          [text]="true"
+                          size="small"
+                          pTooltip="Exportar .DXF limpio"
+                          (onClick)="exportarAdjuntoDxf(l, adj)"
+                        />
+                      }
                       <p-button icon="pi pi-download" [text]="true" size="small" pTooltip="Descargar original" (onClick)="descargarAdjunto(l, adj)" />
                       @if (pedido()?.puedeEditar) {
                         <p-button icon="pi pi-trash" [text]="true" severity="danger" size="small" (onClick)="eliminarAdjunto(l, adj)" />
@@ -705,8 +782,171 @@ import {
               }
             </div>
           }
+
+          <!-- Editor interactivo de vértices (X, Y en mm) -->
+          @if (editingGeomAdjunto(); as editAdj) {
+            <div class="p-3.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/40 dark:bg-indigo-950/30 space-y-3">
+              <div class="flex items-center justify-between">
+                <div class="text-sm font-semibold text-indigo-900 dark:text-indigo-200">
+                  Editar vértices en mm ({{ editAdj.nombreArchivoOriginal }})
+                </div>
+                <p-button icon="pi pi-times" [text]="true" size="small" (onClick)="editingGeomAdjunto.set(null)" />
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-xs text-surface-500 mb-1">Tipo de forma</label>
+                  <input pInputText type="text" [(ngModel)]="editGeomForm.tipoForma" class="w-full" />
+                </div>
+                <div>
+                  <label class="block text-xs text-surface-500 mb-1">Referencia de cara</label>
+                  <p-select
+                    [options]="referenciaCaraOptions"
+                    [(ngModel)]="editGeomReferenciaCara"
+                    [editable]="true"
+                    class="w-full"
+                  />
+                </div>
+              </div>
+
+              <div class="space-y-1.5 max-h-52 overflow-y-auto">
+                @for (v of editGeomForm.vertices; track $index) {
+                  <div class="flex items-center gap-2">
+                    <span class="w-8 font-mono text-xs font-bold text-indigo-700">V{{ $index + 1 }}</span>
+                    <p-inputNumber [(ngModel)]="v.x" prefix="X: " suffix=" mm" [maxFractionDigits]="1" class="flex-1" inputStyleClass="w-full" />
+                    <p-inputNumber [(ngModel)]="v.y" prefix="Y: " suffix=" mm" [maxFractionDigits]="1" class="flex-1" inputStyleClass="w-full" />
+                    <p-button
+                      icon="pi pi-trash"
+                      [text]="true"
+                      severity="danger"
+                      size="small"
+                      [disabled]="editGeomForm.vertices.length <= 3"
+                      (onClick)="quitarVertice($index)"
+                    />
+                  </div>
+                }
+              </div>
+
+              <div class="flex items-center justify-between pt-1">
+                <p-button label="+ Vértice" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="agregarVertice()" />
+                <p-button
+                  label="Guardar y regenerar SVG"
+                  icon="pi pi-check"
+                  size="small"
+                  [loading]="savingGeom()"
+                  (onClick)="guardarGeometriaEditada()"
+                />
+              </div>
+            </div>
+          }
         </div>
       }
+    </p-dialog>
+
+    <!-- Modal Recepción de Material -->
+    <p-dialog
+      header="Registrar Recepción de Material"
+      [(visible)]="dlgRecepcion"
+      [modal]="true"
+      [style]="{ width: '54rem', maxWidth: '96vw' }"
+    >
+      @if (pedido(); as ped) {
+        <div class="space-y-4 pt-1">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-surface-500 mb-1">Fecha recepción</label>
+              <input pInputText type="date" [(ngModel)]="recepcionForm.fechaRecepcion" class="w-full" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-surface-500 mb-1">Nº Albarán proveedor</label>
+              <input pInputText type="text" [(ngModel)]="recepcionForm.numeroAlbaran" placeholder="Ej. ALB-2026-104" class="w-full" />
+            </div>
+            <div class="flex items-end">
+              <p-button
+                label="Recibir todo pendiente"
+                icon="pi pi-check-square"
+                severity="info"
+                [outlined]="true"
+                size="small"
+                (onClick)="rellenarTodoPendiente()"
+                class="w-full"
+              />
+            </div>
+          </div>
+
+          <div class="border border-surface-200 dark:border-surface-700 rounded-xl overflow-hidden">
+            <p-table [value]="recepcionLineas" styleClass="p-datatable-sm" responsiveLayout="scroll">
+              <ng-template #header>
+                <tr>
+                  <th>Material</th>
+                  <th class="text-right">Pedido</th>
+                  <th class="text-right">Ya recibido</th>
+                  <th style="width: 9rem">Recibir ahora</th>
+                  <th style="width: 9rem">Precio unit. (€)</th>
+                </tr>
+              </ng-template>
+              <ng-template #body let-row>
+                <tr>
+                  <td>
+                    <div class="text-sm font-medium">{{ row.descripcion }}</div>
+                    <div class="text-xs text-surface-500">{{ row.unidad }} · {{ row.unidadPrecioNombre }}</div>
+                  </td>
+                  <td class="text-right font-mono text-sm">{{ row.cantidadPedida | number:'1.0-3' }}</td>
+                  <td class="text-right font-mono text-sm text-surface-500">{{ row.cantidadYaRecibida | number:'1.0-3' }}</td>
+                  <td>
+                    <p-inputNumber
+                      [(ngModel)]="row.cantidadRecibidaAhora"
+                      [min]="0"
+                      [maxFractionDigits]="3"
+                      inputStyleClass="w-full text-right"
+                      class="w-full"
+                    />
+                  </td>
+                  <td>
+                    <p-inputNumber
+                      [(ngModel)]="row.precioUnitarioReal"
+                      [min]="0"
+                      [maxFractionDigits]="2"
+                      suffix=" €"
+                      inputStyleClass="w-full text-right"
+                      class="w-full"
+                    />
+                  </td>
+                </tr>
+              </ng-template>
+            </p-table>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            @if (ped.obraId) {
+              <div class="flex items-center gap-2">
+                <p-checkbox [(ngModel)]="recepcionForm.imputarMaterialObra" [binary]="true" inputId="chkImputarObra" />
+                <label for="chkImputarObra" class="text-sm font-medium cursor-pointer">
+                  Imputar coste a Materiales de la Obra (desmárcalo si imputarás la factura por IA después)
+                </label>
+              </div>
+            } @else {
+              <span class="text-xs text-surface-500">Pedido de Stock / Taller (sin imputación a obra).</span>
+            }
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-surface-500 mb-1">Observaciones de recepción</label>
+            <input pInputText type="text" [(ngModel)]="recepcionForm.observaciones" placeholder="Incidencias, material dañado, entrega parcial..." class="w-full" />
+          </div>
+        </div>
+      }
+
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="dlgRecepcion = false" />
+        <p-button
+          label="Confirmar recepción"
+          icon="pi pi-check"
+          severity="success"
+          [loading]="savingRecepcion()"
+          (onClick)="confirmarRecepcion()"
+        />
+      </ng-template>
     </p-dialog>
   `,
 })
@@ -718,6 +958,7 @@ export class PedidoDetailComponent implements OnInit {
   private proveedoresSvc = inject(ProveedoresService);
   private familiasSvc = inject(FamiliasMaterialService);
   private acabadosSvc = inject(AcabadosService);
+  private empresaSvc = inject(ConfiguracionEmpresaService);
   private sanitizer = inject(DomSanitizer);
   private msg = inject(MessageService);
   private confirm = inject(ConfirmationService);
@@ -731,11 +972,45 @@ export class PedidoDetailComponent implements OnInit {
   proveedores = signal<ProveedorDto[]>([]);
   familias = signal<FamiliaMaterialDto[]>([]);
   acabados = signal<AcabadoDto[]>([]);
+  empresa = signal<ConfiguracionEmpresaDto | null>(null);
 
   loading = signal(false);
   savingHeader = signal(false);
   savingLinea = signal(false);
   uploadingAdjunto = signal(false);
+  analyzingCroquis = signal(false);
+  savingGeom = signal(false);
+  savingRecepcion = signal(false);
+
+  // Modal recepción
+  dlgRecepcion = false;
+  recepcionForm = {
+    fechaRecepcion: new Date().toISOString().slice(0, 10),
+    numeroAlbaran: '',
+    observaciones: '',
+    imputarMaterialObra: true,
+  };
+  recepcionLineas: {
+    lineaPedidoId: string;
+    descripcion: string;
+    unidad: string;
+    unidadPrecioNombre: string;
+    cantidadPedida: number;
+    cantidadYaRecibida: number;
+    cantidadRecibidaAhora: number;
+    precioUnitarioReal: number | null;
+  }[] = [];
+
+  // Editor de geometría vectorial
+  editingGeomAdjunto = signal<AdjuntoLineaPedidoDto | null>(null);
+  editGeomReferenciaCara = 'Vista desde Exterior';
+  editGeomForm: GeometriaCroquisDto = {
+    tipoForma: 'Polígono',
+    anchoMm: 0,
+    altoMm: 0,
+    vertices: [],
+    cerrado: true,
+  };
 
   headerForm = {
     obraId: null as string | null,
@@ -806,6 +1081,7 @@ export class PedidoDetailComponent implements OnInit {
     this.proveedoresSvc.getAll().subscribe((p) => this.proveedores.set(p));
     this.familiasSvc.getAll(true).subscribe((f) => this.familias.set(f));
     this.acabadosSvc.getAll(true).subscribe((a) => this.acabados.set(a));
+    this.empresaSvc.get().subscribe((e) => this.empresa.set(e));
     this.cargarPedido();
   }
 
@@ -861,6 +1137,18 @@ export class PedidoDetailComponent implements OnInit {
           this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Error al guardar.' });
         },
       });
+  }
+
+  confirmarCancelar(ped: PedidoDetailDto): void {
+    this.confirm.confirm({
+      message: `¿Seguro que deseas cancelar el pedido ${ped.numero}? Esta acción no se puede deshacer.`,
+      header: 'Cancelar pedido',
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: 'Sí, cancelar',
+      rejectLabel: 'Volver',
+      acceptButtonStyleClass: 'p-button-danger',
+      accept: () => this.cambiarEstado(ESTADO_PEDIDO.Cancelado),
+    });
   }
 
   cambiarEstado(nuevoEstado: EstadoPedido): void {
@@ -936,11 +1224,12 @@ export class PedidoDetailComponent implements OnInit {
       return;
     }
 
-    // Limpiamos textos de acabado para que el backend use el nombre del AcabadoId seleccionado
+    // El backend resuelve acabadoTexto desde acabadoId y recalcula pesoTotalKg desde pesoUnitarioKg * cantidad
     const payload: SaveLineaPedidoRequest = {
       ...this.lineaForm,
-      acabadoTexto: this.lineaForm.acabadoId ? null : this.lineaForm.acabadoTexto,
-      acabadoInteriorTexto: this.lineaForm.acabadoInteriorId ? null : this.lineaForm.acabadoInteriorTexto,
+      acabadoTexto: null,
+      acabadoInteriorTexto: null,
+      pesoTotalKg: null,
     };
 
     this.savingLinea.set(true);
@@ -1070,6 +1359,229 @@ export class PedidoDetailComponent implements OnInit {
         this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'No se pudo eliminar.' });
       },
     });
+  }
+
+  // ─── Fase 2: IA Mano Alzada, Editor Geometría, DXF, Recepción e Impresión ──
+
+  esImagenSeleccionada(): boolean {
+    if (!this.selectedFile) return false;
+    const name = this.selectedFile.name.toLowerCase();
+    return name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.png') || name.endsWith('.webp');
+  }
+
+  analizarCroquisConIa(): void {
+    const linea = this.lineaAdjuntos();
+    if (!linea || !this.selectedFile) return;
+
+    this.analyzingCroquis.set(true);
+    this.pedidosSvc
+      .analizarCroquisIa(
+        this.pedidoId,
+        linea.id,
+        this.selectedFile,
+        this.adjuntoReferenciaCara,
+        this.adjuntoObservaciones,
+        true
+      )
+      .subscribe({
+        next: (res) => {
+          this.analyzingCroquis.set(false);
+          this.selectedFile = null;
+          this.adjuntoObservaciones = '';
+          const aviso = res.usadoModoRespaldo
+            ? ' Se generó un contorno base editable.'
+            : ` Forma detectada: ${res.geometria.tipoForma} (${res.geometria.anchoMm} × ${res.geometria.altoMm} mm).`;
+          this.msg.add({ severity: 'success', summary: 'Croquis vectorizado', detail: `Líneas rectas generadas.${aviso}` });
+          this.cargarPedido();
+          this.abrirEditorGeometria(res.adjunto);
+        },
+        error: (err) => {
+          this.analyzingCroquis.set(false);
+          this.msg.add({ severity: 'error', summary: 'Error IA', detail: err?.error?.message || 'No se pudo analizar el croquis.' });
+        },
+      });
+  }
+
+  tieneVerticesEditables(adj: AdjuntoLineaPedidoDto): boolean {
+    if (!adj.geometriaJson) return false;
+    try {
+      const parsed = JSON.parse(adj.geometriaJson);
+      return Array.isArray(parsed?.vertices) && parsed.vertices.length >= 3;
+    } catch {
+      return false;
+    }
+  }
+
+  abrirEditorGeometria(adj: AdjuntoLineaPedidoDto): void {
+    if (!adj.geometriaJson) return;
+    try {
+      const parsed = JSON.parse(adj.geometriaJson) as GeometriaCroquisDto;
+      if (!Array.isArray(parsed?.vertices)) return;
+      this.editGeomForm = {
+        tipoForma: parsed.tipoForma || 'Polígono',
+        anchoMm: parsed.anchoMm || 0,
+        altoMm: parsed.altoMm || 0,
+        cerrado: parsed.cerrado ?? true,
+        vertices: parsed.vertices.map((v) => ({ x: Number(v.x) || 0, y: Number(v.y) || 0 })),
+        avisos: parsed.avisos ?? [],
+        notasDetectadas: parsed.notasDetectadas ?? null,
+      };
+      this.editGeomReferenciaCara = adj.referenciaCara || 'Vista desde Exterior';
+      this.editingGeomAdjunto.set(adj);
+    } catch {
+      this.msg.add({ severity: 'warn', summary: 'Aviso', detail: 'La geometría de este adjunto no es editable por vértices.' });
+    }
+  }
+
+  agregarVertice(): void {
+    const last = this.editGeomForm.vertices[this.editGeomForm.vertices.length - 1] ?? { x: 0, y: 0 };
+    this.editGeomForm.vertices.push({ x: last.x, y: last.y });
+  }
+
+  quitarVertice(index: number): void {
+    if (this.editGeomForm.vertices.length <= 3) return;
+    this.editGeomForm.vertices.splice(index, 1);
+  }
+
+  guardarGeometriaEditada(): void {
+    const linea = this.lineaAdjuntos();
+    const adj = this.editingGeomAdjunto();
+    if (!linea || !adj) return;
+
+    const xs = this.editGeomForm.vertices.map((v) => v.x);
+    const ys = this.editGeomForm.vertices.map((v) => v.y);
+    const ancho = Math.max(0, Math.max(...xs) - Math.min(...xs));
+    const alto = Math.max(0, Math.max(...ys) - Math.min(...ys));
+
+    const payloadGeom: GeometriaCroquisDto = {
+      ...this.editGeomForm,
+      anchoMm: Math.round(ancho * 100) / 100,
+      altoMm: Math.round(alto * 100) / 100,
+    };
+
+    this.savingGeom.set(true);
+    this.pedidosSvc
+      .updateGeometriaAdjunto(this.pedidoId, linea.id, adj.id, {
+        geometria: payloadGeom,
+        referenciaCara: this.editGeomReferenciaCara,
+        observaciones: adj.observaciones,
+        aplicarMedidas: true,
+      })
+      .subscribe({
+        next: () => {
+          this.savingGeom.set(false);
+          this.editingGeomAdjunto.set(null);
+          this.msg.add({ severity: 'success', summary: 'Croquis actualizado', detail: 'SVG limpio y medidas actualizadas.' });
+          this.cargarPedido();
+        },
+        error: (err) => {
+          this.savingGeom.set(false);
+          this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'No se pudo actualizar la geometría.' });
+        },
+      });
+  }
+
+  exportarAdjuntoDxf(l: LineaPedidoDto, adj: AdjuntoLineaPedidoDto): void {
+    this.pedidosSvc.exportarDxfBlob(this.pedidoId, l.id, adj.id).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const base = adj.nombreArchivoOriginal.replace(/\.[^.]+$/, '');
+        a.download = `${base}_limpio.dxf`;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      error: () => {
+        this.msg.add({ severity: 'error', summary: 'Error', detail: 'No se pudo exportar el archivo DXF.' });
+      },
+    });
+  }
+
+  abrirRecepcion(): void {
+    const ped = this.pedido();
+    if (!ped) return;
+    this.recepcionForm = {
+      fechaRecepcion: new Date().toISOString().slice(0, 10),
+      numeroAlbaran: '',
+      observaciones: '',
+      imputarMaterialObra: !!ped.obraId,
+    };
+    this.recepcionLineas = ped.lineas.map((l) => ({
+      lineaPedidoId: l.id,
+      descripcion: l.descripcion,
+      unidad: l.unidad,
+      unidadPrecioNombre: l.unidadPrecioNombre,
+      cantidadPedida: l.cantidad,
+      cantidadYaRecibida: l.cantidadRecibida,
+      cantidadRecibidaAhora: Math.max(0, l.cantidad - l.cantidadRecibida),
+      precioUnitarioReal: l.precioUnitario ?? null,
+    }));
+    this.dlgRecepcion = true;
+  }
+
+  rellenarTodoPendiente(): void {
+    for (const row of this.recepcionLineas) {
+      row.cantidadRecibidaAhora = Math.max(0, row.cantidadPedida - row.cantidadYaRecibida);
+    }
+  }
+
+  confirmarRecepcion(): void {
+    const lineasAEnviar = this.recepcionLineas
+      .filter((r) => r.cantidadRecibidaAhora > 0)
+      .map((r) => ({
+        lineaPedidoId: r.lineaPedidoId,
+        cantidadRecibidaAhora: r.cantidadRecibidaAhora,
+        precioUnitarioReal: r.precioUnitarioReal,
+      }));
+
+    if (lineasAEnviar.length === 0) {
+      this.msg.add({ severity: 'warn', summary: 'Sin cantidades', detail: 'Indica al menos una cantidad recibida mayor que 0.' });
+      return;
+    }
+
+    this.savingRecepcion.set(true);
+    this.pedidosSvc
+      .registrarRecepcion(this.pedidoId, {
+        fechaRecepcion: this.recepcionForm.fechaRecepcion || null,
+        numeroAlbaran: this.recepcionForm.numeroAlbaran || null,
+        observaciones: this.recepcionForm.observaciones || null,
+        imputarMaterialObra: this.recepcionForm.imputarMaterialObra,
+        lineas: lineasAEnviar,
+      })
+      .subscribe({
+        next: (res) => {
+          this.savingRecepcion.set(false);
+          this.dlgRecepcion = false;
+          this.pedido.set(res.pedido);
+          const extra = res.materialesImputados > 0 ? ` (${res.materialesImputados} imputados a Materiales de Obra)` : '';
+          this.msg.add({
+            severity: 'success',
+            summary: 'Recepción registrada',
+            detail: `${res.lineasActualizadas} línea(s) actualizadas${extra}.`,
+          });
+        },
+        error: (err) => {
+          this.savingRecepcion.set(false);
+          this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'No se pudo registrar la recepción.' });
+        },
+      });
+  }
+
+  copiarWhatsApp(): void {
+    const ped = this.pedido();
+    if (!ped) return;
+    const text = buildPedidoWhatsAppText(ped, this.empresa());
+    navigator.clipboard.writeText(text).then(
+      () => this.msg.add({ severity: 'success', summary: 'Copiado', detail: 'Texto del pedido copiado para WhatsApp / Email.' }),
+      () => this.msg.add({ severity: 'warn', summary: 'Aviso', detail: 'No se pudo acceder al portapapeles.' })
+    );
+  }
+
+  imprimirPedido(): void {
+    const ped = this.pedido();
+    if (!ped) return;
+    openPedidoPrintWindow(ped, this.empresa());
   }
 
   safeSvg(svg: string): SafeHtml {

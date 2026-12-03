@@ -473,14 +473,15 @@ public class PedidoRepository : IPedidoRepository
         => await _ctx.Pedidos
             .Include(p => p.Obra)
             .Include(p => p.Proveedor)
-            .Include(p => p.Lineas.Where(l => !l.IsDeleted).OrderBy(l => l.Orden))
+            .Include(p => p.Lineas)
                 .ThenInclude(l => l.FamiliaMaterial)
-            .Include(p => p.Lineas.Where(l => !l.IsDeleted))
+            .Include(p => p.Lineas)
                 .ThenInclude(l => l.Acabado)
-            .Include(p => p.Lineas.Where(l => !l.IsDeleted))
+            .Include(p => p.Lineas)
                 .ThenInclude(l => l.AcabadoInterior)
-            .Include(p => p.Lineas.Where(l => !l.IsDeleted))
-                .ThenInclude(l => l.Adjuntos.Where(a => !a.IsDeleted))
+            .Include(p => p.Lineas)
+                .ThenInclude(l => l.Adjuntos)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(p => p.Id == id, ct);
 
     public async Task<IEnumerable<Pedido>> GetFilteredAsync(
@@ -551,6 +552,20 @@ public class PedidoRepository : IPedidoRepository
     public void DeleteAdjunto(AdjuntoLineaPedido adjunto) => _ctx.AdjuntosLineaPedido.Remove(adjunto);
 }
 
+public class ConfiguracionEmpresaRepository : IConfiguracionEmpresaRepository
+{
+    private readonly AppDbContext _ctx;
+    public ConfiguracionEmpresaRepository(AppDbContext ctx) => _ctx = ctx;
+
+    public async Task<ConfiguracionEmpresa?> GetAsync(CancellationToken ct = default)
+        => await _ctx.ConfiguracionEmpresa.OrderBy(c => c.CreatedAt).FirstOrDefaultAsync(ct);
+
+    public async Task AddAsync(ConfiguracionEmpresa config, CancellationToken ct = default)
+        => await _ctx.ConfiguracionEmpresa.AddAsync(config, ct);
+
+    public void Update(ConfiguracionEmpresa config) => _ctx.ConfiguracionEmpresa.Update(config);
+}
+
 public class UnitOfWork : IUnitOfWork
 {
     private readonly AppDbContext _ctx;
@@ -573,6 +588,7 @@ public class UnitOfWork : IUnitOfWork
     public IAcabadoRepository Acabados { get; }
     public IArticuloCatalogoRepository ArticulosCatalogo { get; }
     public IPedidoRepository Pedidos { get; }
+    public IConfiguracionEmpresaRepository ConfiguracionEmpresa { get; }
 
     public UnitOfWork(AppDbContext ctx)
     {
@@ -595,7 +611,8 @@ public class UnitOfWork : IUnitOfWork
         Acabados = new AcabadoRepository(ctx);
         ArticulosCatalogo = new ArticuloCatalogoRepository(ctx);
         Pedidos = new PedidoRepository(ctx);
+        ConfiguracionEmpresa = new ConfiguracionEmpresaRepository(ctx);
     }
 
     public Task<int> SaveChangesAsync(CancellationToken ct = default) => _ctx.SaveChangesAsync(ct);
-}
+}

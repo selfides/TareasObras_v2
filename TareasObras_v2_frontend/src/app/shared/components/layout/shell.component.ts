@@ -811,6 +811,13 @@ export class ShellComponent {
       route: "/pedidos",
     },
     {
+      label: "Catálogo Taller (Familias y Acabados)",
+      category: "Navegación ERP",
+      icon: "pi pi-tags",
+      route: "/catalogo",
+      badge: "Supervisor",
+    },
+    {
       label: "Proveedores",
       category: "Navegación ERP",
       icon: "pi pi-truck",
@@ -837,6 +844,13 @@ export class ShellComponent {
       badge: "Admin",
     },
     {
+      label: "Configuración de Empresa y Numeración",
+      category: "Administración",
+      icon: "pi pi-cog",
+      route: "/configuracion",
+      badge: "Admin",
+    },
+    {
       label: "Alternar Modo Oscuro / Claro",
       category: "Ajustes",
       icon: "pi pi-palette",
@@ -846,10 +860,15 @@ export class ShellComponent {
 
   filteredOmniboxItems = computed(() => {
     const q = this.omniboxQuery().trim().toLowerCase();
+    const visible = this.allOmniboxItems.filter((item) => {
+      if (item.badge === "Admin") return this.auth.isAdmin();
+      if (item.badge === "Supervisor") return this.auth.isSupervisor();
+      return true;
+    });
     if (!q) {
-      return this.allOmniboxItems;
+      return visible;
     }
-    return this.allOmniboxItems.filter(
+    return visible.filter(
       (item) =>
         item.label.toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q),
@@ -913,6 +932,12 @@ export class ShellComponent {
       name: "Recursos & Logística",
       items: [
         { label: "Pedidos", icon: "pi pi-shopping-cart", route: "/pedidos" },
+        {
+          label: "Catálogo Taller",
+          icon: "pi pi-tags",
+          route: "/catalogo",
+          roles: ["Admin", "Supervisor"],
+        },
         { label: "Materiales", icon: "pi pi-box", route: "/materiales" },
         {
           label: "Proveedores",
@@ -935,6 +960,12 @@ export class ShellComponent {
           label: "Usuarios",
           icon: "pi pi-users",
           route: "/usuarios",
+          roles: ["Admin"],
+        },
+        {
+          label: "Configuración",
+          icon: "pi pi-cog",
+          route: "/configuracion",
           roles: ["Admin"],
         },
         {

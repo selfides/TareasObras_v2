@@ -137,3 +137,37 @@ public record UploadAdjuntoResultDto(
     decimal? DxfAnchoMm,
     decimal? DxfAltoMm,
     bool MedidasActualizadasEnLinea);
+
+public record LineaRecepcionRequest(
+    Guid LineaPedidoId,
+    decimal CantidadRecibidaAhora,
+    decimal? PrecioUnitarioReal = null);
+
+public record RegistrarRecepcionRequest(
+    DateTime? FechaRecepcion,
+    string? NumeroAlbaran,
+    string? Observaciones,
+    bool ImputarMaterialObra,
+    List<LineaRecepcionRequest> Lineas);
+
+public record RecepcionResultadoDto(
+    PedidoDetailDto Pedido,
+    int LineasActualizadas,
+    int MaterialesImputados);
+
+public record VerticeCroquisDto(double X, double Y);
+
+public record GeometriaCroquisDto(
+    string TipoForma,
+    decimal AnchoMm,
+    decimal AltoMm,
+    List<VerticeCroquisDto> Vertices,
+    bool Cerrado = true,
+    List<string>? Avisos = null,
+    string? NotasDetectadas = null);
+
+public record AnalizarCroquisIaResultDto(
+    AdjuntoLineaPedidoDto Adjunto,
+    GeometriaCroquisDto Geometria,
+    bool MedidasActualizadasEnLinea,
+    bool UsadoModoRespaldo);

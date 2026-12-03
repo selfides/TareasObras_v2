@@ -1,11 +1,16 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import {
+  AdjuntoLineaPedidoDto,
+  AnalizarCroquisIaResultDto,
   CreatePedidoRequest,
   EstadoPedido,
+  GeometriaCroquisDto,
   LineaPedidoDto,
   PedidoDetailDto,
   PedidoListDto,
+  RecepcionResultadoDto,
+  RegistrarRecepcionRequest,
   SaveLineaPedidoRequest,
   UpdatePedidoRequest,
   UploadAdjuntoResultDto,
@@ -106,5 +111,53 @@ export class PedidosService {
 
   deleteAdjunto(pedidoId: string, lineaId: string, adjuntoId: string) {
     return this.http.delete(`${API}/${pedidoId}/lineas/${lineaId}/adjuntos/${adjuntoId}`);
+  }
+
+  // ─── Fase 2: Recepción, IA Croquis y Exportación DXF ───────────────────
+
+  registrarRecepcion(pedidoId: string, req: RegistrarRecepcionRequest) {
+    return this.http.post<RecepcionResultadoDto>(`${API}/${pedidoId}/recepcion`, req);
+  }
+
+  analizarCroquisIa(
+    pedidoId: string,
+    lineaId: string,
+    file: File,
+    referenciaCara?: string,
+    observaciones?: string,
+    aplicarMedidas = true
+  ) {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (referenciaCara?.trim()) fd.append('referenciaCara', referenciaCara.trim());
+    if (observaciones?.trim()) fd.append('observaciones', observaciones.trim());
+    fd.append('aplicarMedidas', String(aplicarMedidas));
+    return this.http.post<AnalizarCroquisIaResultDto>(
+      `${API}/${pedidoId}/lineas/${lineaId}/adjuntos/analizar-croquis-ia`,
+      fd
+    );
+  }
+
+  updateGeometriaAdjunto(
+    pedidoId: string,
+    lineaId: string,
+    adjuntoId: string,
+    payload: {
+      geometria: GeometriaCroquisDto;
+      referenciaCara?: string | null;
+      observaciones?: string | null;
+      aplicarMedidas?: boolean;
+    }
+  ) {
+    return this.http.put<AdjuntoLineaPedidoDto>(
+      `${API}/${pedidoId}/lineas/${lineaId}/adjuntos/${adjuntoId}/geometria`,
+      payload
+    );
+  }
+
+  exportarDxfBlob(pedidoId: string, lineaId: string, adjuntoId: string) {
+    return this.http.get(`${API}/${pedidoId}/lineas/${lineaId}/adjuntos/${adjuntoId}/exportar-dxf`, {
+      responseType: 'blob',
+    });
   }
 }

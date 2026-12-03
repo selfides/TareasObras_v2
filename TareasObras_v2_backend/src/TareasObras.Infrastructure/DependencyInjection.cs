@@ -79,6 +79,7 @@ public static class DependencyInjection
         services.AddScoped<IFileStorageService, LocalFileStorageService>();
         services.AddScoped<INumeracionService, NumeracionService>();
         services.AddScoped<IDxfParserService, DxfParserService>();
+        services.AddHttpClient<ICroquisIaService, GeminiCroquisIaService>();
         services.AddHttpClient<IFacturaOcrService, GeminiFacturaOcrService>();
         services.AddHttpClient<IPresupuestoOcrService, GeminiPresupuestoOcrService>();
 

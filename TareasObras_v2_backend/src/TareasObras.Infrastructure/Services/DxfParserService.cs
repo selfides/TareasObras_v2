@@ -23,11 +23,10 @@ public class DxfParserService : IDxfParserService
 
             using var reader = new StreamReader(dxfStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
             var rawLines = new List<string>();
-            while (!reader.EndOfStream)
+            while (await reader.ReadLineAsync(ct) is { } line)
             {
                 ct.ThrowIfCancellationRequested();
-                var line = await reader.ReadLineAsync(ct);
-                if (line is not null) rawLines.Add(line.Trim());
+                rawLines.Add(line.Trim());
             }
 
             if (rawLines.Count < 4)

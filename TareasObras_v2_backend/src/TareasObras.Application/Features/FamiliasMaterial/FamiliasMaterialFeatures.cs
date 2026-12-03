@@ -124,6 +124,9 @@ public class UpdateFamiliaMaterialCommandHandler : IRequestHandler<UpdateFamilia
         var entity = await _uow.FamiliasMaterial.GetByIdAsync(cmd.Id, ct);
         if (entity is null) return null;
 
+        if (cmd.FamiliaPadreId.HasValue && cmd.FamiliaPadreId.Value == cmd.Id)
+            throw new InvalidOperationException("Una familia no puede ser padre de sí misma.");
+
         var dup = await _uow.FamiliasMaterial.GetByCodigoAsync(cmd.Codigo, ct);
         if (dup is not null && dup.Id != entity.Id)
             throw new InvalidOperationException($"Ya existe otra familia con el código '{cmd.Codigo}'.");

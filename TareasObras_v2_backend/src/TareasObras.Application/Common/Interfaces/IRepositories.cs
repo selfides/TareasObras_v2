@@ -193,6 +193,13 @@ public interface IPedidoRepository
     void DeleteAdjunto(AdjuntoLineaPedido adjunto);
 }
 
+public interface IConfiguracionEmpresaRepository
+{
+    Task<ConfiguracionEmpresa?> GetAsync(CancellationToken ct = default);
+    Task AddAsync(ConfiguracionEmpresa config, CancellationToken ct = default);
+    void Update(ConfiguracionEmpresa config);
+}
+
 public interface IUnitOfWork
 {
     IObraRepository Obras { get; }
@@ -213,6 +220,7 @@ public interface IUnitOfWork
     IAcabadoRepository Acabados { get; }
     IArticuloCatalogoRepository ArticulosCatalogo { get; }
     IPedidoRepository Pedidos { get; }
+    IConfiguracionEmpresaRepository ConfiguracionEmpresa { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }
 
